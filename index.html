@@ -1,0 +1,1136 @@
+<!-- ... existing code ... -->
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Playplax IPTV &amp; Streaming Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: { surface: '#0b1020', panel: '#121931' }
+        }
+      }
+    };
+  </script>
+  <style>
+    .scrollbar-thin::-webkit-scrollbar { width: 6px; height: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+  </style>
+</head>
+<body class="bg-surface text-slate-100 min-h-screen antialiased selection:bg-sky-500/30">
+  <div id="app"></div>
+
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+    import {
+      getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+      signOut, onAuthStateChanged, updateProfile
+    } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+    import {
+      getFirestore, doc, getDoc, setDoc, addDoc, updateDoc, deleteDoc,
+      collection, onSnapshot, serverTimestamp
+    } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
+    // Firebase configuration for playplax-3ea28
+    const firebaseConfig = {
+      apiKey: "AIzaSyCusaJcKnYj8grweUVqkHxD4FzSy37ciE4",
+      authDomain: "playplax-3ea28.firebaseapp.com",
+      projectId: "playplax-3ea28",
+      storageBucket: "playplax-3ea28.firebasestorage.app",
+      messagingSenderId: "669557086590",
+      appId: "1:669557086590:web:5723917d9e2b65c107fb2f",
+      measurementId: "G-20KJG1QJQP"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const APP_ID = 'playplax-3ea28';
+    const TIERS = ['Basic', 'Standard', 'Pro', 'VIP'];
+    const DEFAULT_MAINTENANCE = {
+      immediate: false,
+      scheduledEnabled: false,
+      startAt: '',
+      endAt: '',
+      message: 'Scheduled Playplax stream & ExoPlayer node maintenance in progress.'
+    };
+
+    // Application State
+    const state = {
+      portalRoute: 'customer', // 'admin' | 'customer' (synced with #/admin, #/customer, ?portal=)
+      user: null,
+      profile: null,
+      authMode: 'login', // 'login' | 'signup'
+      activeTab: 'overview', // overview | channels | sessions | wallets | maintenance
+      channels: [],
+      customers: [],
+      sessions: [],
+      maintenance: { ...DEFAULT_MAINTENANCE },
+      clientIp: 'Detecting...',
+      selectedChannelId: null,
+      editingChannelId: null,
+      toast: null,
+      hlsInstance: null,
+      exoStats: { engine: 'ExoPlayer Web Bridge (HLS.js)', bufferSec: 0, bitrateKbps: 0, state: 'Idle', error: '' },
+      exoLogs: [],
+      exoDrawerOpen: false,
+      rulesModalOpen: false,
+      firebaseError: '',
+      localFallbackActive: false,
+      unsubs: []
+    };
+
+    function esc(v) {
+      return String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function resolvePortalRoute() {
+      const params = new URLSearchParams(window.location.search);
+      const qPortal = (params.get('portal') || '').toLowerCase();
+      const hash = (window.location.hash || '').toLowerCase();
+      const path = (window.location.pathname || '').toLowerCase();
+
+      if (qPortal === 'admin' || hash.startsWith('#/admin') || hash === '#admin' || path.endsWith('/admin')) {
+        return 'admin';
+      }
+      if (qPortal === 'customer' || hash.startsWith('#/customer') || hash === '#customer' || path.endsWith('/customer')) {
+        return 'customer';
+      }
+      return state.portalRoute || 'customer';
+    }
+
+    function setPortalRoute(route, updateUrl = true) {
+      const target = route === 'admin' ? 'admin' : 'customer';
+      state.portalRoute = target;
+      state.firebaseError = '';
+      if (updateUrl) {
+        const url = new URL(window.location.href);
+        url.searchParams.set('portal', target);
+        url.hash = `#/${target}`;
+        window.history.replaceState({}, '', url.toString());
+      }
+      render();
+    }
+
+    function getPortalUrl(route) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('portal', route);
+      url.hash = `#/${route}`;
+      return url.toString();
+    }
+
+    function copyTextFallback(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Portal URL copied to clipboard.', 'success');
+      } catch {
+        showToast('Unable to copy URL automatically.', 'error');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function normalizeLoginIdentifier(input) {
+      const raw = String(input || '').trim();
+      if (raw.includes('@')) return raw;
+      const slug = raw.toLowerCase().replace(/[^a-z0-9._-]/g, '') || 'operator';
+      return `${slug}@playplax.local`;
+    }
+
+    function pushExoLog(msg) {
+      const stamp = new Date().toLocaleTimeString();
+      state.exoLogs = [`[${stamp}] ${msg}`, ...state.exoLogs].slice(0, 18);
+    }
+
+    function showToast(message, type = 'info') {
+      state.toast = { message, type };
+      render();
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => {
+        state.toast = null;
+        render();
+      }, 3200);
+    }
+
+    async function fetchClientIp() {
+      try {
+        const res = await fetch('https://api.ipify.org?format=json');
+        const data = await res.json();
+        state.clientIp = data.ip || '127.0.0.1';
+      } catch {
+        state.clientIp = '198.51.100.24';
+      }
+    }
+
+    function isMaintenanceActive(m) {
+      if (!m) return false;
+      if (m.immediate) return true;
+      if (m.scheduledEnabled && m.startAt && m.endAt) {
+        const now = Date.now();
+        const start = new Date(m.startAt).getTime();
+        const end = new Date(m.endAt).getTime();
+        if (!Number.isNaN(start) && !Number.isNaN(end)) {
+          return now >= start && now <= end;
+        }
+      }
+      return false;
+    }
+
+    function getMaintenanceCountdown(m) {
+      if (!m) return '';
+      const now = Date.now();
+      if (m.immediate) return 'Immediate lockout active';
+      if (m.scheduledEnabled && m.startAt && m.endAt) {
+        const start = new Date(m.startAt).getTime();
+        const end = new Date(m.endAt).getTime();
+        if (Number.isNaN(start) || Number.isNaN(end)) return '';
+        const diffMs = now < start ? start - now : now <= end ? end - now : 0;
+        if (diffMs <= 0) return '';
+        const mins = Math.floor(diffMs / 60000);
+        const hrs = Math.floor(mins / 60);
+        const remMins = mins % 60;
+        return now < start
+          ? `Starts in ${hrs}h ${remMins}m`
+          : `Ends in ${hrs}h ${remMins}m`;
+      }
+      return '';
+    }
+
+    // M3U / M3U8 Parser
+    function parseM3U(content) {
+      const lines = content.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsed = [];
+      let pending = null;
+      for (const line of lines) {
+        if (line.startsWith('#EXTINF:')) {
+          const titleMatch = line.match(/,(.*)$/);
+          const groupMatch = line.match(/group-title="([^"]+)"/i);
+          pending = {
+            name: (titleMatch ? titleMatch[1] : 'Imported Channel').trim(),
+            group: groupMatch ? groupMatch[1] : 'M3U Import',
+            tier: TIERS.includes(groupMatch?.[1]) ? groupMatch[1] : 'Basic'
+          };
+        } else if (!line.startsWith('#')) {
+          parsed.push({
+            name: pending?.name || 'Stream Channel',
+            group: pending?.group || 'M3U Import',
+            tier: pending?.tier || 'Basic',
+            url: line
+          });
+          pending = null;
+        }
+      }
+      return parsed;
+    }
+
+    function tierRank(tier) {
+      const idx = TIERS.indexOf(tier);
+      return idx === -1 ? 0 : idx;
+    }
+
+    function canAccessTier(userTier, channelTier) {
+      return tierRank(userTier || 'Basic') >= tierRank(channelTier || 'Basic');
+    }
+
+    // Firestore listeners with local fallback
+    function cleanupSubs() {
+      state.unsubs.forEach(fn => { try { fn(); } catch {} });
+      state.unsubs = [];
+    }
+
+    function subscribePublicConfig() {
+      const maintRef = doc(db, 'artifacts', APP_ID, 'public', 'config');
+      const unsub = onSnapshot(maintRef, (snap) => {
+        if (snap.exists()) {
+          state.maintenance = { ...DEFAULT_MAINTENANCE, ...(snap.data().maintenance || {}) };
+          render();
+        }
+      }, () => {
+        state.localFallbackActive = true;
+      });
+      state.unsubs.push(unsub);
+    }
+
+    function subscribeCollections() {
+      const chCol = collection(db, 'artifacts', APP_ID, 'public', 'data', 'channels');
+      const usersCol = collection(db, 'artifacts', APP_ID, 'public', 'data', 'users');
+      const sessCol = collection(db, 'artifacts', APP_ID, 'public', 'data', 'sessions');
+
+      state.unsubs.push(onSnapshot(chCol, (snap) => {
+        state.channels = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (!state.selectedChannelId && state.channels.length) {
+          state.selectedChannelId = state.channels[0].id;
+        }
+        render();
+      }, () => { state.localFallbackActive = true; }));
+
+      state.unsubs.push(onSnapshot(usersCol, (snap) => {
+        state.customers = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        render();
+      }, () => { state.localFallbackActive = true; }));
+
+      state.unsubs.push(onSnapshot(sessCol, (snap) => {
+        state.sessions = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        render();
+      }, () => { state.localFallbackActive = true; }));
+    }
+
+    async function ensureUserProfile(user) {
+      const pendingRole = sessionStorage.getItem('playplax_pending_role');
+      const pendingUsername = sessionStorage.getItem('playplax_pending_username');
+      const userRef = doc(db, 'artifacts', APP_ID, 'public', 'data', 'users', user.uid);
+      const snap = await getDoc(userRef);
+
+      const defaultExpiry = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const derivedUsername = pendingUsername || user.displayName || (user.email || '').split('@')[0] || 'viewer';
+
+      if (!snap.exists()) {
+        const profile = {
+          uid: user.uid,
+          email: user.email || '',
+          username: derivedUsername,
+          role: pendingRole === 'admin' ? 'admin' : 'customer',
+          tier: 'Standard',
+          walletBalance: 25.00,
+          packageExpiresAt: defaultExpiry,
+          lastIp: state.clientIp,
+          updatedAt: serverTimestamp()
+        };
+        await setDoc(userRef, profile);
+        state.profile = profile;
+      } else {
+        const existing = snap.data();
+        const role = pendingRole === 'admin' && existing.role === 'admin' ? 'admin' : (existing.role || 'customer');
+        await updateDoc(userRef, { lastIp: state.clientIp, updatedAt: serverTimestamp() });
+        state.profile = { ...existing, role, lastIp: state.clientIp };
+      }
+
+      sessionStorage.removeItem('playplax_pending_role');
+      sessionStorage.removeItem('playplax_pending_username');
+
+      await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'sessions'), {
+        uid: user.uid,
+        username: state.profile.username,
+        role: state.profile.role,
+        ip: state.clientIp,
+        channel: 'Portal Login',
+        startedAt: new Date().toISOString()
+      }).catch(() => {});
+    }
+
+    async function registerSession(profile, channelName) {
+      try {
+        await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'sessions'), {
+          uid: profile.uid,
+          username: profile.username,
+          role: profile.role,
+          ip: state.clientIp,
+          channel: channelName,
+          startedAt: new Date().toISOString()
+        });
+      } catch {}
+    }
+
+    // ExoPlayer-style HLS.js Video Controller
+    function mountExoPlayer(url, channelName) {
+      const video = document.getElementById('exo-video');
+      if (!video) return;
+
+      if (state.hlsInstance) {
+        state.hlsInstance.destroy();
+        state.hlsInstance = null;
+      }
+
+      state.exoStats = { engine: 'ExoPlayer Web Bridge', bufferSec: 0, bitrateKbps: 0, state: 'Loading', error: '' };
+      pushExoLog(`Loading "${channelName}" -> ${url || 'none'}`);
+
+      if (!url) {
+        state.exoStats.state = 'No Stream URL';
+        return;
+      }
+
+      if (window.Hls && window.Hls.isSupported() && url.includes('.m3u8')) {
+        const hls = new window.Hls({ enableWorker: true, lowLatencyMode: true });
+        state.hlsInstance = hls;
+        hls.loadSource(url);
+        hls.attachMedia(video);
+        hls.on(window.Hls.Events.MANIFEST_PARSED, (_, data) => {
+          const topLevel = data?.levels?.[data.levels.length - 1];
+          state.exoStats.bitrateKbps = topLevel?.bitrate ? Math.round(topLevel.bitrate / 1000) : 4200;
+          state.exoStats.state = 'Playing (HLS)';
+          pushExoLog(`Manifest parsed (${data?.levels?.length || 1} levels)`);
+          video.play().catch(() => {});
+          renderExoBadge();
+        });
+        hls.on(window.Hls.Events.FRAG_BUFFERED, () => {
+          const buf = video.buffered.length ? video.buffered.end(video.buffered.length - 1) - video.currentTime : 0;
+          state.exoStats.bufferSec = Math.max(0, Number(buf.toFixed(1)));
+          renderExoBadge();
+        });
+        hls.on(window.Hls.Events.ERROR, (_, data) => {
+          if (data.fatal) {
+            state.exoStats.state = 'Fallback / Error';
+            state.exoStats.error = data.details || 'HLS stream unreachable';
+            pushExoLog(`Fatal HLS error: ${state.exoStats.error}`);
+            renderExoBadge();
+          }
+        });
+      } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.src = url;
+        video.play().catch(() => {});
+        state.exoStats.state = 'Playing (Native)';
+        pushExoLog('Playing via native HLS');
+      } else {
+        video.src = url;
+        video.play().catch(() => {});
+        state.exoStats.state = 'Direct / Simulated';
+        pushExoLog('Playing via direct HTML5 bridge');
+      }
+
+      if (state.profile) {
+        registerSession(state.profile, channelName);
+      }
+    }
+
+    function renderExoBadge() {
+      const el = document.getElementById('exo-status-badge');
+      if (el) {
+        el.textContent = `${state.exoStats.state} · ${state.exoStats.bitrateKbps} kbps · buf ${state.exoStats.bufferSec}s${state.exoStats.error ? ' · ' + state.exoStats.error : ''}`;
+      }
+    }
+
+    // Rendering
+    function render() {
+      const maintActive = isMaintenanceActive(state.maintenance);
+      const countdown = getMaintenanceCountdown(state.maintenance);
+      const root = document.getElementById('app');
+
+      const portalBar = `
+        <div class="bg-surface/95 border-b border-slate-800 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-slate-400 font-medium">Portal Routes:</span>
+            <button data-route-btn="admin" class="route-switch-btn px-2.5 py-1 rounded-lg font-medium border transition ${
+              state.portalRoute === 'admin'
+                ? 'bg-indigo-500/20 text-indigo-200 border-indigo-400/50'
+                : 'bg-panel text-slate-400 border-slate-800 hover:text-white'
+            }">#/admin</button>
+            <button data-route-btn="customer" class="route-switch-btn px-2.5 py-1 rounded-lg font-medium border transition ${
+              state.portalRoute === 'customer'
+                ? 'bg-sky-500/20 text-sky-200 border-sky-400/50'
+                : 'bg-panel text-slate-400 border-slate-800 hover:text-white'
+            }">#/customer</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="copy-admin-url" type="button" class="px-2 py-1 rounded bg-panel border border-slate-800 text-slate-300 hover:border-indigo-400/50">Copy Admin URL</button>
+            <button id="copy-customer-url" type="button" class="px-2 py-1 rounded bg-panel border border-slate-800 text-slate-300 hover:border-sky-400/50">Copy Customer URL</button>
+            <button id="open-rules-modal" type="button" class="px-2 py-1 rounded bg-panel border border-slate-800 text-amber-300 hover:border-amber-400/50">Firestore Rules</button>
+          </div>
+        </div>`;
+
+      const maintenanceBanner = maintActive
+        ? `<div class="bg-amber-500/15 border-b border-amber-500/40 text-amber-200 px-4 py-2.5 text-sm flex items-center justify-between gap-3">
+             <div class="flex items-center gap-2">
+               <span class="inline-block w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+               <strong>Maintenance Mode Active:</strong>
+               <span>${esc(state.maintenance.message || DEFAULT_MAINTENANCE.message)}</span>
+             </div>
+             <span class="text-xs uppercase tracking-wider px-2 py-0.5 rounded bg-amber-500/20 border border-amber-400/30 whitespace-nowrap">
+               ${state.maintenance.immediate ? 'Immediate' : 'Scheduled'}${countdown ? ' · ' + esc(countdown) : ''}
+             </span>
+           </div>`
+        : '';
+
+      const toastHtml = state.toast
+        ? `<div class="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl text-sm font-medium shadow-xl border ${
+             state.toast.type === 'error' ? 'bg-rose-950/90 border-rose-500/50 text-rose-200'
+             : state.toast.type === 'success' ? 'bg-emerald-950/90 border-emerald-500/50 text-emerald-200'
+             : 'bg-slate-900/95 border-slate-700 text-slate-100'
+           }">${esc(state.toast.message)}</div>`
+        : '';
+
+      const securityNote = `
+        <div class="mt-6 rounded-xl border border-slate-800/90 bg-slate-950/60 px-4 py-3 text-[11px] text-slate-400 leading-relaxed">
+          <strong class="text-slate-300">Firebase Security Note:</strong> Client-side Firebase config is public by design. Protect data with Firestore Security Rules enforcing <code class="text-sky-300">role == 'admin'</code> for writes, restrict API keys by HTTP referrer in Google Cloud Console, and avoid storing raw passwords in Firestore.
+        </div>`;
+
+      const rulesModal = state.rulesModalOpen
+        ? `<div class="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+             <div class="max-w-xl w-full rounded-2xl bg-panel border border-slate-700 p-6 space-y-4">
+               <div class="flex items-center justify-between">
+                 <h3 class="text-base font-bold text-white">Firestore Security Rules &amp; Setup</h3>
+                 <button id="close-rules-modal" class="text-xs px-2.5 py-1 rounded bg-slate-800 text-slate-300">Close</button>
+               </div>
+               <p class="text-xs text-slate-400">Restrict your Firebase API key by HTTP referrer in Google Cloud Console and enforce role checks in Firestore:</p>
+               <pre class="text-[11px] bg-surface border border-slate-800 rounded-xl p-3 text-sky-200 overflow-x-auto">rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /artifacts/playplax-3ea28/public/config {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+    match /artifacts/playplax-3ea28/public/data/{doc=**} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}</pre>
+             </div>
+           </div>`
+        : '';
+
+      // Not signed in -> Auth Screen tailored to portalRoute
+      if (!state.user || !state.profile) {
+        const isAdminRoute = state.portalRoute === 'admin';
+        root.innerHTML = `
+          ${portalBar}
+          ${maintenanceBanner}
+          <div class="min-h-[calc(100vh-84px)] flex items-center justify-center p-4">
+            <div class="w-full max-w-md rounded-2xl bg-panel border border-slate-800 shadow-2xl p-6 sm:p-8">
+              <div class="flex items-center justify-between mb-6">
+                <div>
+                  <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-500 flex items-center justify-center font-bold text-slate-950">P</div>
+                    <h1 class="text-xl font-bold tracking-tight text-white">Playplax</h1>
+                  </div>
+                  <p class="text-xs text-slate-400 mt-1">${isAdminRoute ? 'Admin Dashboard Login (#/admin)' : 'Customer Portal Login (#/customer)'}</p>
+                </div>
+                <span class="text-[11px] px-2.5 py-1 rounded-full ${isAdminRoute ? 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/30' : 'bg-sky-500/15 text-sky-300 border border-sky-500/30'}">${isAdminRoute ? 'ADMIN URL' : 'CUSTOMER URL'}</span>
+              </div>
+
+              <!-- Login / Signup Tabs -->
+              <div class="flex gap-4 border-b border-slate-800 mb-5 text-sm">
+                <button id="mode-login" type="button" class="pb-2 font-medium border-b-2 transition ${
+                  state.authMode === 'login' ? 'border-sky-400 text-white' : 'border-transparent text-slate-400'
+                }">Sign In</button>
+                <button id="mode-signup" type="button" class="pb-2 font-medium border-b-2 transition ${
+                  state.authMode === 'signup' ? 'border-sky-400 text-white' : 'border-transparent text-slate-400'
+                }">Create Account</button>
+              </div>
+
+              <form id="auth-form" class="space-y-4">
+                ${state.authMode === 'signup' ? `
+                  <div>
+                    <label class="block text-xs text-slate-400 mb-1">Username</label>
+                    <input id="auth-username" type="text" required placeholder="e.g. alex_tv" class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400" />
+                  </div>
+                ` : ''}
+                <div>
+                  <label class="block text-xs text-slate-400 mb-1">${isAdminRoute ? 'Admin Username or Email' : 'Email or Username'}</label>
+                  <input id="auth-email" type="text" required placeholder="${isAdminRoute ? 'admin_ops or admin@playplax.tv' : 'viewer@playplax.tv'}" class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400" />
+                </div>
+                <div>
+                  <label class="block text-xs text-slate-400 mb-1">Password</label>
+                  <input id="auth-password" type="password" required minlength="6" placeholder="••••••••" class="w-full px-3.5 py-2.5 rounded-xl bg-surface border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400" />
+                </div>
+
+                ${state.firebaseError ? `<p class="text-xs text-rose-400 bg-rose-950/40 border border-rose-500/30 rounded-lg px-3 py-2">${esc(state.firebaseError)}</p>` : ''}
+
+                <button type="submit" class="w-full py-2.5 rounded-xl font-semibold text-sm bg-gradient-to-r from-sky-400 to-indigo-500 text-slate-950 hover:opacity-95 transition">
+                  ${state.authMode === 'login' ? 'Sign In' : 'Sign Up'} to ${isAdminRoute ? 'Admin Dashboard' : 'Customer Portal'}
+                </button>
+              </form>
+
+              <div class="mt-4 pt-4 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
+                <span>Detected IP: <strong class="text-slate-200 font-mono">${esc(state.clientIp)}</strong></span>
+                <button id="quick-fill" type="button" class="text-sky-400 hover:underline">Quick-fill demo</button>
+              </div>
+
+              ${securityNote}
+            </div>
+          </div>
+          ${rulesModal}
+          ${toastHtml}
+        `;
+        bindPortalBarEvents();
+        bindAuthEvents();
+        return;
+      }
+
+      // Customer Portal (Streamlined: IP address, package expiration date, wallet balance)
+      if (state.profile.role !== 'admin' || state.portalRoute === 'customer') {
+        const allowedChannels = state.channels.filter(c => canAccessTier(state.profile.tier, c.tier));
+        const activeCh = allowedChannels.find(c => c.id === state.selectedChannelId) || allowedChannels[0] || null;
+
+        root.innerHTML = `
+          ${portalBar}
+          ${maintenanceBanner}
+          <div class="min-h-[calc(100vh-84px)] flex flex-col">
+            <header class="border-b border-slate-800 bg-panel/80 backdrop-blur px-4 sm:px-8 py-4 flex items-center justify-between">
+              <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-500 flex items-center justify-center font-bold text-slate-950">P</div>
+                <div>
+                  <h1 class="font-bold text-white leading-tight">Playplax Customer Portal</h1>
+                  <p class="text-xs text-slate-400">@${esc(state.profile.username)} · ${esc(state.profile.tier || 'Standard')} Package</p>
+                </div>
+              </div>
+              <button id="sign-out-btn" class="px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200">Sign Out</button>
+            </header>
+
+            <main class="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-8 py-10 flex flex-col justify-center gap-6">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-5">
+                <div class="rounded-2xl bg-panel border border-slate-800 p-6">
+                  <div class="text-xs uppercase tracking-wider text-slate-400">IP Address</div>
+                  <div class="mt-2 text-2xl font-mono font-bold text-sky-400">${esc(state.profile.lastIp || state.clientIp)}</div>
+                </div>
+                <div class="rounded-2xl bg-panel border border-slate-800 p-6">
+                  <div class="text-xs uppercase tracking-wider text-slate-400">Package Expiration</div>
+                  <div class="mt-2 text-2xl font-bold text-white">${esc(state.profile.packageExpiresAt || '—')}</div>
+                </div>
+                <div class="rounded-2xl bg-panel border border-slate-800 p-6">
+                  <div class="text-xs uppercase tracking-wider text-slate-400">Wallet Balance</div>
+                  <div class="mt-2 text-2xl font-bold text-emerald-400">$${Number(state.profile.walletBalance || 0).toFixed(2)}</div>
+                </div>
+              </div>
+
+              <!-- Compact ExoPlayer-style channel switcher/preview bar -->
+              <div class="rounded-2xl bg-panel border border-slate-800 p-4 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs font-semibold uppercase tracking-wider text-sky-400">ExoPlayer Drawer</span>
+                    <span id="exo-status-badge" class="text-xs text-slate-400">${esc(state.exoStats.state)}</span>
+                  </div>
+                  <button id="toggle-exo-drawer" type="button" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-sky-300">
+                    ${state.exoDrawerOpen ? 'Hide Player' : 'Open Player'}
+                  </button>
+                </div>
+                ${state.exoDrawerOpen ? `
+                  <div class="flex flex-wrap gap-1.5">
+                    ${allowedChannels.length
+                      ? allowedChannels.map(ch => `
+                          <button data-ch-id="${esc(ch.id)}" class="cust-ch-btn px-3 py-1 rounded-lg text-xs font-medium border transition ${
+                            activeCh && activeCh.id === ch.id
+                              ? 'bg-sky-500 text-slate-950 border-sky-400'
+                              : 'bg-surface text-slate-300 border-slate-700 hover:border-slate-500'
+                          }">${esc(ch.name)}</button>
+                        `).join('')
+                      : '<span class="text-xs text-slate-500">No channels assigned to your tier yet.</span>'
+                    }
+                  </div>
+                  <div class="rounded-xl overflow-hidden bg-black aspect-video border border-slate-800">
+                    <video id="exo-video" controls playsinline class="w-full h-full object-contain"></video>
+                  </div>
+                ` : ''}
+              </div>
+
+              ${securityNote}
+            </main>
+          </div>
+          ${rulesModal}
+          ${toastHtml}
+        `;
+        bindPortalBarEvents();
+        document.getElementById('sign-out-btn')?.addEventListener('click', handleSignOut);
+        document.getElementById('toggle-exo-drawer')?.addEventListener('click', () => {
+          state.exoDrawerOpen = !state.exoDrawerOpen;
+          render();
+        });
+        document.querySelectorAll('.cust-ch-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.selectedChannelId = btn.dataset.chId;
+            render();
+          });
+        });
+        if (state.exoDrawerOpen && activeCh) mountExoPlayer(activeCh.url, activeCh.name);
+        return;
+      }
+
+      // Admin Dashboard
+      const previewCh = state.channels.find(c => c.id === state.selectedChannelId) || state.channels[0] || null;
+      const editingCh = state.channels.find(c => c.id === state.editingChannelId) || null;
+      const totalWallet = state.customers.reduce((sum, u) => sum + Number(u.walletBalance || 0), 0);
+
+      root.innerHTML = `
+        ${portalBar}
+        ${maintenanceBanner}
+        <div class="min-h-[calc(100vh-84px)] flex flex-col lg:flex-row">
+          <aside class="w-full lg:w-64 bg-panel border-b lg:border-b-0 lg:border-r border-slate-800 p-4 flex flex-col justify-between gap-4">
+            <div>
+              <div class="flex items-center gap-2.5 px-2 mb-6">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-500 flex items-center justify-center font-bold text-slate-950">P</div>
+                <div>
+                  <div class="font-bold text-white text-sm">Playplax Admin</div>
+                  <div class="text-[11px] text-slate-400">@${esc(state.profile.username)}</div>
+                </div>
+              </div>
+              <nav class="flex lg:flex-col gap-1.5 overflow-x-auto pb-1">
+                ${[
+                  ['overview', 'Overview & ExoPlayer'],
+                  ['channels', 'Channels & M3U/M3U8'],
+                  ['sessions', 'IP & Playback Monitor'],
+                  ['wallets', 'Wallets & Packages'],
+                  ['maintenance', 'Maintenance Mode']
+                ].map(([id, label]) => `
+                  <button data-tab="${id}" class="admin-tab px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium text-left whitespace-nowrap transition ${
+                    state.activeTab === id ? 'bg-sky-500/15 text-sky-300 border border-sky-500/30' : 'text-slate-400 hover:bg-slate-800/70 hover:text-white'
+                  }">${label}</button>
+                `).join('')}
+              </nav>
+            </div>
+            <button id="sign-out-btn" class="w-full px-3.5 py-2.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200">Sign Out</button>
+          </aside>
+
+          <main class="flex-1 p-4 sm:p-8 space-y-6 overflow-y-auto">
+            <!-- KPI Row -->
+            <div class="grid grid-cols-2 xl:grid-cols-4 gap-4">
+              <div class="rounded-2xl bg-panel border border-slate-800 p-4">
+                <div class="text-xs text-slate-400">Channels</div>
+                <div class="text-2xl font-bold text-white mt-1">${state.channels.length}</div>
+              </div>
+              <div class="rounded-2xl bg-panel border border-slate-800 p-4">
+                <div class="text-xs text-slate-400">Active IP Sessions</div>
+                <div class="text-2xl font-bold text-sky-400 mt-1">${state.sessions.length}</div>
+              </div>
+              <div class="rounded-2xl bg-panel border border-slate-800 p-4">
+                <div class="text-xs text-slate-400">Total Wallets</div>
+                <div class="text-2xl font-bold text-emerald-400 mt-1">$${totalWallet.toFixed(2)}</div>
+              </div>
+              <div class="rounded-2xl bg-panel border border-slate-800 p-4">
+                <div class="text-xs text-slate-400">Maintenance</div>
+                <div class="text-2xl font-bold mt-1 ${maintActive ? 'text-amber-400' : 'text-slate-200'}">${maintActive ? 'ACTIVE' : 'ONLINE'}</div>
+              </div>
+            </div>
+
+            ${state.activeTab === 'overview' ? `
+              <!-- ExoPlayer Live Diagnostics Card -->
+              <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="lg:col-span-2 rounded-2xl bg-panel border border-slate-800 p-4 space-y-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <h2 class="font-semibold text-white">ExoPlayer Monitor: ${esc(previewCh ? previewCh.name : 'None')}</h2>
+                    <span id="exo-status-badge" class="text-xs text-sky-300">${esc(state.exoStats.state)}</span>
+                  </div>
+                  <div class="rounded-xl overflow-hidden bg-black aspect-video border border-slate-800">
+                    <video id="exo-video" controls playsinline class="w-full h-full object-contain"></video>
+                  </div>
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                    <div class="rounded-xl bg-surface border border-slate-800 p-3">
+                      <div class="text-[11px] uppercase tracking-wider text-slate-400 mb-1.5">Buffer &amp; Playback Logs</div>
+                      <div class="space-y-1 max-h-28 overflow-y-auto scrollbar-thin font-mono text-[11px] text-slate-300">
+                        ${state.exoLogs.length ? state.exoLogs.map(l => `<div>${esc(l)}</div>`).join('') : '<div class="text-slate-500">Awaiting stream events...</div>'}
+                      </div>
+                    </div>
+                    <div class="rounded-xl bg-surface border border-slate-800 p-3">
+                      <div class="text-[11px] uppercase tracking-wider text-slate-400 mb-1.5">Android / TV ExoPlayer Intent JSON</div>
+                      <pre class="text-[10px] font-mono text-emerald-300 overflow-x-auto">${esc(JSON.stringify({
+                        package: 'com.google.android.exoplayer2',
+                        title: previewCh?.name || 'Playplax Stream',
+                        uri: previewCh?.url || '',
+                        tier: previewCh?.tier || 'Basic'
+                      }, null, 2))}</pre>
+                    </div>
+                  </div>
+                </div>
+                <div class="rounded-2xl bg-panel border border-slate-800 p-4 space-y-2">
+                  <h3 class="font-semibold text-white text-sm mb-2">Channel Queue</h3>
+                  <div class="space-y-2 max-h-96 overflow-y-auto scrollbar-thin">
+                    ${state.channels.length ? state.channels.map(ch => `
+                      <button data-preview-id="${esc(ch.id)}" class="preview-ch-btn w-full text-left p-3 rounded-xl border transition ${
+                        previewCh && previewCh.id === ch.id ? 'bg-sky-500/15 border-sky-500/40' : 'bg-surface border-slate-800 hover:border-slate-700'
+                      }">
+                        <div class="font-medium text-sm text-white">${esc(ch.name)}</div>
+                        <div class="text-[11px] text-slate-400 flex justify-between mt-0.5">
+                          <span>${esc(ch.group || 'General')}</span>
+                          <span class="text-sky-300">${esc(ch.tier || 'Basic')}</span>
+                        </div>
+                      </button>
+                    `).join('') : '<p class="text-xs text-slate-500">No channels yet. Add one in Channels &amp; M3U/M3U8.</p>'}
+                  </div>
+                </div>
+              </div>
+            ` : ''}
+
+            ${state.activeTab === 'channels' ? `
+              <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <form id="channel-form" class="rounded-2xl bg-panel border border-slate-800 p-5 space-y-3.5">
+                  <h2 class="font-semibold text-white">${editingCh ? 'Edit Channel' : 'Add Manual Channel'}</h2>
+                  <input id="ch-name" type="text" required value="${esc(editingCh?.name || '')}" placeholder="Channel Name" class="w-full px-3 py-2 rounded-xl bg-surface border border-slate-700 text-sm text-white" />
+                  <input id="ch-group" type="text" value="${esc(editingCh?.group || 'Live TV')}" placeholder="Group / Category" class="w-full px-3 py-2 rounded-xl bg-surface border border-slate-700 text-sm text-white" />
+                  <select id="ch-tier" class="w-full px-3 py-2 rounded-xl bg-surface border border-slate-700 text-sm text-white">
+                    ${TIERS.map(t => `<option value="${t}" ${editingCh?.tier === t ? 'selected' : ''}>${t} Package</option>`).join('')}
+                  </select>
+                  <input id="ch-url" type="url" required value="${esc(editingCh?.url || '')}" placeholder="https://.../stream.m3u8" class="w-full px-3 py-2 rounded-xl bg-surface border border-slate-700 text-sm text-white" />
+                  <div class="flex gap-2">
+                    <button type="submit" class="flex-1 py-2 rounded-xl bg-sky-500 text-slate-950 font-semibold text-sm">${editingCh ? 'Update' : 'Save Channel'}</button>
+                    ${editingCh ? '<button id="cancel-edit-ch" type="button" class="px-3 py-2 rounded-xl bg-slate-800 text-xs text-slate-300">Cancel</button>' : ''}
+                  </div>
+
+                  <div class="pt-4 border-t border-slate-800 space-y-2">
+                    <label class="block text-xs font-medium text-slate-300">Import Local M3U / M3U8 Playlist</label>
+                    <input id="m3u-file" type="file" accept=".m3u,.m3u8,text/plain" class="block w-full text-xs text-slate-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-800 file:text-sky-300" />
+                  </div>
+                </form>
+
+                <div class="lg:col-span-2 rounded-2xl bg-panel border border-slate-800 p-5 overflow-x-auto">
+                  <h2 class="font-semibold text-white mb-4">Managed Channels</h2>
+                  <table class="w-full text-left text-sm">
+                    <thead class="text-xs text-slate-400 border-b border-slate-800">
+                      <tr><th class="pb-2">Name</th><th class="pb-2">Tier</th><th class="pb-2">URL</th><th class="pb-2 text-right">Actions</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-800/70">
+                      ${state.channels.map(ch => `
+                        <tr>
+                          <td class="py-3 pr-3 font-medium text-white">${esc(ch.name)}</td>
+                          <td class="py-3 pr-3"><span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 text-xs">${esc(ch.tier || 'Basic')}</span></td>
+                          <td class="py-3 pr-3 font-mono text-xs text-slate-400 max-w-[220px] truncate">${esc(ch.url)}</td>
+                          <td class="py-3 text-right space-x-1.5 whitespace-nowrap">
+                            <button data-edit-ch="${esc(ch.id)}" class="edit-ch-btn px-2.5 py-1 rounded-lg bg-slate-800 text-sky-300 text-xs">Edit</button>
+                            <button data-del-ch="${esc(ch.id)}" class="del-ch-btn px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-300 text-xs">Delete</button>
+                          </td>
+                        </tr>
+                      `).join('') || '<tr><td colspan="4" class="py-6 text-center text-slate-500">No channels configured.</td></tr>'}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ` : ''}
+
+            ${state.activeTab === 'sessions' ? `
+              <div class="rounded-2xl bg-panel border border-slate-800 p-5 overflow-x-auto">
+                <h2 class="font-semibold text-white mb-4">IP Tracking &amp; Playback Sessions</h2>
+                <table class="w-full text-left text-sm">
+                  <thead class="text-xs text-slate-400 border-b border-slate-800">
+                    <tr><th class="pb-2">User</th><th class="pb-2">Role</th><th class="pb-2">IP Address</th><th class="pb-2">Activity</th><th class="pb-2">Time</th></tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-800/70">
+                    ${state.sessions.slice().reverse().slice(0, 50).map(s => `
+                      <tr>
+                        <td class="py-2.5 pr-3 text-white">${esc(s.username || s.uid)}</td>
+                        <td class="py-2.5 pr-3 text-xs text-slate-400">${esc(s.role || 'customer')}</td>
+                        <td class="py-2.5 pr-3 font-mono text-xs text-sky-300">${esc(s.ip || '—')}</td>
+                        <td class="py-2.5 pr-3 text-slate-300">${esc(s.channel || 'Login')}</td>
+                        <td class="py-2.5 text-xs text-slate-400">${esc((s.startedAt || '').replace('T', ' ').slice(0, 19))}</td>
+                      </tr>
+                    `).join('') || '<tr><td colspan="5" class="py-6 text-center text-slate-500">No session logs yet.</td></tr>'}
+                  </tbody>
+                </table>
+              </div>
+            ` : ''}
+
+            ${state.activeTab === 'wallets' ? `
+              <div class="rounded-2xl bg-panel border border-slate-800 p-5 overflow-x-auto">
+                <h2 class="font-semibold text-white mb-4">Customer Wallets &amp; Package Expiration</h2>
+                <table class="w-full text-left text-sm">
+                  <thead class="text-xs text-slate-400 border-b border-slate-800">
+                    <tr><th class="pb-2">Customer</th><th class="pb-2">IP</th><th class="pb-2">Tier</th><th class="pb-2">Expires</th><th class="pb-2">Wallet</th><th class="pb-2 text-right">Adjust</th></tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-800/70">
+                    ${state.customers.map(u => `
+                      <tr>
+                        <td class="py-3 pr-3 font-medium text-white">@${esc(u.username || u.email || u.id)}</td>
+                        <td class="py-3 pr-3 font-mono text-xs text-slate-400">${esc(u.lastIp || '—')}</td>
+                        <td class="py-3 pr-3">
+                          <select data-uid="${esc(u.id)}" class="tier-select bg-surface border border-slate-700 rounded-lg px-2 py-1 text-xs text-white">
+                            ${TIERS.map(t => `<option value="${t}" ${u.tier === t ? 'selected' : ''}>${t}</option>`).join('')}
+                          </select>
+                        </td>
+                        <td class="py-3 pr-3 text-xs text-slate-300">${esc(u.packageExpiresAt || '—')}</td>
+                        <td class="py-3 pr-3 font-semibold text-emerald-400">$${Number(u.walletBalance || 0).toFixed(2)}</td>
+                        <td class="py-3 pl-3 text-right space-x-1.5 whitespace-nowrap">
+                          <button data-wallet-uid="${esc(u.id)}" data-delta="10" class="wallet-btn px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 text-xs">+$10</button>
+                          <button data-wallet-uid="${esc(u.id)}" data-delta="-10" class="wallet-btn px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 text-xs">-$10</button>
+                          <button data-renew-uid="${esc(u.id)}" class="renew-btn px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 text-xs">+30d</button>
+                        </td>
+                      </tr>
+                    `).join('') || '<tr><td colspan="6" class="py-6 text-center text-slate-500">No customer profiles yet.</td></tr>'}
+                  </tbody>
+                </table>
+              </div>
+            ` : ''}
+
+            ${state.activeTab === 'maintenance' ? `
+              <form id="maint-form" class="max-w-2xl rounded-2xl bg-panel border border-slate-800 p-6 space-y-4">
+                <h2 class="font-semibold text-white text-lg">Maintenance Mode Controls</h2>
+                <label class="flex items-center gap-3 text-sm text-slate-200">
+                  <input id="maint-immediate" type="checkbox" ${state.maintenance.immediate ? 'checked' : ''} class="w-4 h-4 accent-amber-400" />
+                  <span>Immediate Maintenance Lockout (overrides schedule)</span>
+                </label>
+                <label class="flex items-center gap-3 text-sm text-slate-200">
+                  <input id="maint-sched-enabled" type="checkbox" ${state.maintenance.scheduledEnabled ? 'checked' : ''} class="w-4 h-4 accent-sky-400" />
+                  <span>Enable Scheduled Maintenance Window</span>
+                </label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label class="block text-xs text-slate-400 mb-1">Start Time</label>
+                    <input id="maint-start" type="datetime-local" value="${esc(state.maintenance.startAt || '')}" class="w-full px-3 py-2 rounded-xl bg-surface border border-slate-700 text-sm text-white" />
+                  </div>
+                  <div>
+                    <label class="block text-xs text-slate-400 mb-1">End Time</label>
+                    <input id="maint-end" type="datetime-local" value="${esc(state.maintenance.endAt || '')}" class="w-full px-3 py-2 rounded-xl bg-surface border border-slate-700 text-sm text-white" />
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-xs text-slate-400 mb-1">Banner Message</label>
+                  <textarea id="maint-msg" rows="3" class="w-full px-3 py-2 rounded-xl bg-surface border border-slate-700 text-sm text-white">${esc(state.maintenance.message || '')}</textarea>
+                </div>
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-amber-400 text-slate-950 font-semibold text-sm">Save Maintenance Policy</button>
+              </form>
+            ` : ''}
+
+            ${securityNote}
+          </main>
+        </div>
+        ${rulesModal}
+        ${toastHtml}
+      `;
+
+      bindPortalBarEvents();
+      bindAdminEvents(previewCh);
+    }
+
+    function bindPortalBarEvents() {
+      document.querySelectorAll('.route-switch-btn').forEach(btn => {
+        btn.addEventListener('click', () => setPortalRoute(btn.dataset.routeBtn, true));
+      });
+      document.getElementById('copy-admin-url')?.addEventListener('click', () => copyTextFallback(getPortalUrl('admin')));
+      document.getElementById('copy-customer-url')?.addEventListener('click', () => copyTextFallback(getPortalUrl('customer')));
+      document.getElementById('open-rules-modal')?.addEventListener('click', () => {
+        state.rulesModalOpen = true;
+        render();
+      });
+      document.getElementById('close-rules-modal')?.addEventListener('click', () => {
+        state.rulesModalOpen = false;
+        render();
+      });
+    }
+
+    function bindAuthEvents() {
+      document.getElementById('mode-login')?.addEventListener('click', () => { state.authMode = 'login'; state.firebaseError = ''; render(); });
+      document.getElementById('mode-signup')?.addEventListener('click', () => { state.authMode = 'signup'; state.firebaseError = ''; render(); });
+
+      document.getElementById('quick-fill')?.addEventListener('click', () => {
+        const emailEl = document.getElementById('auth-email');
+        const passEl = document.getElementById('auth-password');
+        const userEl = document.getElementById('auth-username');
+        const isAdminRoute = state.portalRoute === 'admin';
+        if (emailEl) emailEl.value = isAdminRoute ? 'admin@playplax.tv' : 'viewer@playplax.tv';
+        if (passEl) passEl.value = 'Playplax123!';
+        if (userEl) userEl.value = isAdminRoute ? 'admin_ops' : 'viewer_01';
+      });
+
+      document.getElementById('auth-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        state.firebaseError = '';
+        const rawIdentifier = document.getElementById('auth-email').value.trim();
+        const email = normalizeLoginIdentifier(rawIdentifier);
+        const password = document.getElementById('auth-password').value;
+        const username = document.getElementById('auth-username')?.value.trim() || (!rawIdentifier.includes('@') ? rawIdentifier : '');
+        const desiredRole = state.portalRoute === 'admin' ? 'admin' : 'customer';
+
+        sessionStorage.setItem('playplax_pending_role', desiredRole);
+        if (username) sessionStorage.setItem('playplax_pending_username', username);
+
+        try {
+          if (state.authMode === 'login') {
+            await signInWithEmailAndPassword(auth, email, password);
+          } else {
+            const cred = await createUserWithEmailAndPassword(auth, email, password);
+            if (username) await updateProfile(cred.user, { displayName: username });
+          }
+          showToast(`Authenticated for ${desiredRole} portal.`, 'success');
+        } catch (err) {
+          state.firebaseError = err.message;
+          render();
+        }
+      });
+    }
+
+    function bindAdminEvents(previewCh) {
+      document.getElementById('sign-out-btn')?.addEventListener('click', handleSignOut);
+
+      document.querySelectorAll('.admin-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeTab = btn.dataset.tab;
+          render();
+        });
+      });
+
+      document.querySelectorAll('.preview-ch-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.selectedChannelId = btn.dataset.previewId;
+          render();
+        });
+      });
+
+      if (state.activeTab === 'overview' && previewCh) {
+        mountExoPlayer(previewCh.url, previewCh.name);
+      }
+
+      document.getElementById('channel-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const payload = {
+          name: document.getElementById('ch-name').value.trim(),
+          group: document.getElementById('ch-group').value.trim() || 'Live TV',
+          tier: document.getElementById('ch-tier').value,
+          url: document.getElementById('ch-url').value.trim()
+        };
+        try {
+          if (state.editingChannelId) {
+            await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'channels', state.editingChannelId), payload);
+            state.editingChannelId = null;
+            showToast('Channel updated.', 'success');
+          } else {
+            await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'channels'), payload);
+            showToast('Channel added.', 'success');
+          }
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+
+      document.getElementById('cancel-edit-ch')?.addEventListener('click', () => {
+        state.editingChannelId = null;
+        render();
+      });
+
+      document.querySelectorAll('.edit-ch-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.editingChannelId = btn.dataset.editCh;
+          render();
+        });
+      });
+
+      document.querySelectorAll('.del-ch-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          try {
+            await deleteDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'channels', btn.dataset.delCh));
+            showToast('Channel removed.', 'info');
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+      });
+
+      document.getElementById('m3u-file')?.addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const text = await file.text();
+        const items = parseM3U(text);
+        let count = 0;
+        for (const item of items) {
+          try {
+            await addDoc(collection(db, 'artifacts', APP_ID, 'public', 'data', 'channels'), item);
+            count++;
+          } catch {}
+        }
+        showToast(`Imported ${count} channels from ${file.name}.`, 'success');
+      });
+
+      document.querySelectorAll('.tier-select').forEach(sel => {
+        sel.addEventListener('change', async () => {
+          try {
+            await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'users', sel.dataset.uid), { tier: sel.value });
+            showToast('Package tier updated.', 'success');
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+      });
+
+      document.querySelectorAll('.wallet-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const uid = btn.dataset.walletUid;
+          const delta = Number(btn.dataset.delta || 0);
+          const user = state.customers.find(u => u.id === uid);
+          const nextBal = Math.max(0, Number(user?.walletBalance || 0) + delta);
+          try {
+            await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'users', uid), { walletBalance: nextBal });
+            showToast(`Wallet updated to $${nextBal.toFixed(2)}.`, 'success');
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+      });
+
+      document.querySelectorAll('.renew-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const uid = btn.dataset.renewUid;
+          const user = state.customers.find(u => u.id === uid);
+          const baseDate = user?.packageExpiresAt ? new Date(user.packageExpiresAt) : new Date();
+          const anchor = Number.isNaN(baseDate.getTime()) || baseDate < new Date() ? new Date() : baseDate;
+          const nextExp = new Date(anchor.getTime() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+          try {
+            await updateDoc(doc(db, 'artifacts', APP_ID, 'public', 'data', 'users', uid), { packageExpiresAt: nextExp });
+            showToast(`Package renewed until ${nextExp}.`, 'success');
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        });
+      });
+
+      document.getElementById('maint-form')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const maintenance = {
+          immediate: document.getElementById('maint-immediate').checked,
+          scheduledEnabled: document.getElementById('maint-sched-enabled').checked,
+          startAt: document.getElementById('maint-start').value,
+          endAt: document.getElementById('maint-end').value,
+          message: document.getElementById('maint-msg').value.trim() || DEFAULT_MAINTENANCE.message
+        };
+        try {
+          await setDoc(doc(db, 'artifacts', APP_ID, 'public', 'config'), { maintenance }, { merge: true });
+          state.maintenance = maintenance;
+          showToast('Maintenance policy saved.', 'success');
+          render();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    }
+
+    async function handleSignOut() {
+      if (state.hlsInstance) {
+        state.hlsInstance.destroy();
+        state.hlsInstance = null;
+      }
+      await signOut(auth).catch(() => {});
+      state.user = null;
+      state.profile = null;
+      render();
+    }
+
+    // Auth state listener
+    subscribePublicConfig();
+    onAuthStateChanged(auth, async (user) => {
+      cleanupSubs();
+      subscribePublicConfig();
+      state.user = user;
+      if (user) {
+        try {
+          await ensureUserProfile(user);
+          subscribeCollections();
+        } catch (err) {
+          state.firebaseError = err.message;
+        }
+      } else {
+        state.profile = null;
+      }
+      render();
+    });
+
+    // Boot
+    state.portalRoute = resolvePortalRoute();
+    window.addEventListener('hashchange', () => {
+      state.portalRoute = resolvePortalRoute();
+      render();
+    });
+    fetchClientIp().finally(() => render());
+  </script>
+</body>
+</html>
