@@ -1,0 +1,1424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Playplax — Admin & Streaming Dashboard (v16)</title>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+  <style>
+    :root {
+      --bg: #141414;
+      --surface: #1f1f1f;
+      --surface-hover: #2b2b2b;
+      --accent: #e50914;
+      --accent-hover: #f6121d;
+      --text: #ffffff;
+      --muted: #b3b3b3;
+      --border: #333333;
+      --kids-accent: #00b4d8;
+      --success: #46d369;
+      --warn: #f5a623;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    html, body { margin: 0; padding: 0; width: 100%; max-width: 100%; overflow-x: hidden; background: #141414; color: var(--text); min-height: 100vh; }
+    body.kids-mode { --accent: var(--kids-accent); background: #0b192c; }
+    img, video, iframe { max-width: 100%; height: auto; }
+
+    /* Header / Navbar */
+    header {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 24px; gap: 12px; flex-wrap: wrap;
+      background: linear-gradient(180deg, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.4) 70%, transparent 100%);
+      transition: background 0.3s;
+    }
+    header.scrolled { background: rgba(20, 20, 20, 0.96); border-bottom: 1px solid var(--border); }
+    header.hidden { display: none; }
+    .brand { font-size: 1.45rem; font-weight: 800; letter-spacing: 1px; color: var(--accent); cursor: pointer; display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .brand span { color: var(--text); font-weight: 500; font-size: 0.85rem; background: #2b2b2b; padding: 2px 8px; border-radius: 4px; }
+    nav { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+    nav button { background: none; border: none; color: var(--muted); font-size: 0.95rem; cursor: pointer; transition: color 0.2s; white-space: nowrap; }
+    nav button:hover, nav button.active { color: var(--text); font-weight: 600; }
+    .header-actions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+    .badge-bandwidth {
+      font-size: 0.75rem; background: rgba(70, 211, 105, 0.15); color: var(--success);
+      border: 1px solid rgba(70, 211, 105, 0.4); padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+    }
+    .profile-chip {
+      display: flex; align-items: center; gap: 8px; cursor: pointer;
+      background: var(--surface); padding: 5px 12px 5px 6px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap;
+    }
+    .avatar {
+      width: 28px; height: 28px; border-radius: 6px; display: grid; place-items: center;
+      font-weight: 700; font-size: 0.85rem; background: var(--accent); color: #fff;
+    }
+
+    /* Screens */
+    .screen { display: none; min-height: 100vh; padding-top: 72px; }
+    .screen.active { display: block; }
+
+    /* Login Screen */
+    #screen-login {
+      padding-top: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top right, rgba(229, 9, 20, 0.22), transparent 45%),
+                  linear-gradient(180deg, rgba(0,0,0,0.65) 0%, #141414 100%);
+    }
+    #screen-login.active {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .login-brand {
+      position: fixed; top: 22px; left: 28px;
+      font-size: 1.7rem; font-weight: 800; letter-spacing: 1px; color: var(--accent);
+      display: flex; align-items: center; gap: 8px;
+    }
+    .login-brand span { color: var(--text); font-weight: 500; font-size: 0.8rem; background: #2b2b2b; padding: 2px 8px; border-radius: 4px; }
+    .login-card {
+      width: 100%; max-width: 420px;
+      background: rgba(20, 20, 20, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 36px 32px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+    }
+    .login-card h1 { font-size: 1.85rem; margin-bottom: 6px; }
+    .login-card .subtitle { color: var(--muted); font-size: 0.92rem; margin-bottom: 24px; }
+    .form-group { margin-bottom: 16px; text-align: left; }
+    .form-group label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 6px; }
+    .form-input, .form-select {
+      width: 100%; padding: 12px 14px; font-size: 0.96rem;
+      background: #262626; border: 1px solid #3d3d3d; border-radius: 6px; color: var(--text);
+      outline: none; transition: border-color 0.2s;
+    }
+    .form-input:focus, .form-select:focus { border-color: var(--accent); }
+    .login-options {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 0.84rem; color: var(--muted); margin: 12px 0 20px;
+    }
+    .login-options label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+    .login-options button { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 0.84rem; }
+    .login-options button:hover { color: var(--text); text-decoration: underline; }
+    .btn-block { width: 100%; justify-content: center; padding: 12px 20px; font-size: 1rem; }
+
+    
+    .auth-mode-toggle {
+      display: flex; gap: 6px; background: #1c1c1c; border: 1px solid #333;
+      border-radius: 8px; padding: 4px; margin-bottom: 18px;
+    }
+    .auth-mode-btn {
+      flex: 1; padding: 8px 10px; border: none; border-radius: 6px;
+      background: transparent; color: var(--muted); font-size: 0.85rem; font-weight: 600;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .auth-mode-btn.active { background: var(--surface-hover); color: var(--text); border: 1px solid #4a4a4a; }
+    .google-btn {
+      width: 100%; margin-top: 10px; padding: 11px 16px; border-radius: 6px;
+      border: 1px solid #4a4a4a; background: #222; color: #fff; font-weight: 600;
+      font-size: 0.95rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .google-btn:hover { background: #2d2d2d; }
+    .auth-divider {
+      display: flex; align-items: center; gap: 10px; color: var(--muted);
+      font-size: 0.78rem; margin: 14px 0 4px; text-transform: uppercase; letter-spacing: 0.5px;
+    }
+    .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: #333; }
+
+    /* Hero Banner */
+    .hero {
+      position: relative; height: 58vh; min-height: 360px; display: flex; align-items: flex-end;
+      padding: 40px 28px; background: linear-gradient(120deg, #1b1b2f 0%, #141414 60%), url('') center/cover no-repeat;
+      border-bottom: 1px solid var(--border);
+    }
+    .hero-content { max-width: 620px; z-index: 2; }
+    .hero-tag { display: inline-block; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: var(--accent); font-weight: 700; margin-bottom: 8px; }
+    .hero h1 { font-size: 2.5rem; line-height: 1.1; margin-bottom: 12px; }
+    .hero p { color: var(--muted); font-size: 1rem; margin-bottom: 20px; line-height: 1.5; }
+    .btn-row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .btn {
+      padding: 10px 22px; border-radius: 6px; border: none; font-weight: 600; font-size: 0.95rem;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: transform 0.1s, background 0.2s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-secondary { background: rgba(109, 109, 110, 0.7); color: #fff; }
+    .btn-secondary:hover { background: rgba(109, 109, 110, 0.9); }
+    .btn-sm { padding: 6px 12px; font-size: 0.82rem; }
+
+    /* Content Rows */
+    .section { padding: 26px 28px 8px; }
+    .section h2 { font-size: 1.25rem; margin-bottom: 14px; display: flex; align-items: center; gap: 10px; }
+    .grid, .channel-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px;
+    }
+    .card {
+      background: var(--surface); border-radius: 8px; overflow: hidden; border: 1px solid var(--border);
+      cursor: pointer; transition: transform 0.2s, border-color 0.2s; display: flex; flex-direction: column;
+    }
+    .card:hover { transform: translateY(-4px); border-color: var(--accent); }
+    .card-thumb {
+      height: 126px; background: linear-gradient(135deg, #2a2a2a, #181818);
+      display: flex; align-items: flex-end; justify-content: space-between; padding: 10px; position: relative;
+    }
+    .card-badge {
+      font-size: 0.7rem; font-weight: 700; padding: 2px 7px; border-radius: 4px;
+      background: rgba(0,0,0,0.75); color: #fff; border: 1px solid rgba(255,255,255,0.15);
+    }
+    .card-badge.live { background: var(--accent); border-color: var(--accent); }
+    .card-body { padding: 12px; }
+    .card-title { font-weight: 600; font-size: 0.98rem; margin-bottom: 4px; }
+    .card-meta { font-size: 0.8rem; color: var(--muted); }
+
+    /* Profiles & Package Lookup */
+    .profiles-wrap, .container, .main-content { max-width: 960px; margin: 0 auto; padding: 40px 24px; text-align: center; }
+    .profiles-grid, .profile-grid { display: flex; justify-content: center; gap: 24px; flex-wrap: wrap; margin: 32px 0; }
+    .profile-card {
+      width: 150px; padding: 20px 12px; background: var(--surface); border-radius: 10px;
+      border: 2px solid transparent; cursor: pointer; transition: all 0.2s;
+    }
+    .profile-card:hover { border-color: var(--text); transform: translateY(-4px); }
+    .profile-card .avatar-lg {
+      width: 78px; height: 78px; border-radius: 12px; margin: 0 auto 12px;
+      display: grid; place-items: center; font-size: 2rem; font-weight: 700;
+    }
+    .profile-name { font-weight: 600; font-size: 1rem; }
+    .profile-role { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+
+    .package-box, .media-upload-box, .admin-panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 22px; text-align: left; max-width: 900px; margin: 20px auto 0;
+    }
+    .package-box h3, .admin-panel h3 { margin-bottom: 14px; font-size: 1.1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .pkg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+    .pkg-stat { background: #141414; padding: 12px; border-radius: 8px; border: 1px solid var(--border); }
+    .pkg-stat .label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; }
+    .pkg-stat .val { font-size: 1.05rem; font-weight: 700; margin-top: 4px; }
+
+    .admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+    .user-table-wrap { overflow-x: auto; margin-top: 16px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+    th { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; background: #2b2b2b; color: var(--text); }
+    .pill.admin { background: rgba(229, 9, 20, 0.2); color: #ff6b72; border: 1px solid rgba(229, 9, 20, 0.4); }
+    .pill.active { background: rgba(70, 211, 105, 0.15); color: var(--success); border: 1px solid rgba(70, 211, 105, 0.35); }
+
+    .media-upload-box h3 { margin-bottom: 8px; font-size: 1.1rem; }
+    .media-upload-box p, .admin-panel p { color: var(--muted); font-size: 0.88rem; margin-bottom: 14px; }
+    .upload-actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .uploaded-list { margin-top: 14px; display: grid; gap: 8px; }
+    .uploaded-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      background: #141414; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 0.88rem;
+    }
+
+    /* Modal (PIN, Change Password & Player) */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.86); z-index: 200;
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      width: 100%; max-width: 440px; padding: 26px; text-align: center;
+    }
+    .modal h3 { font-size: 1.25rem; margin-bottom: 8px; }
+    .modal p { font-size: 0.9rem; color: var(--muted); margin-bottom: 18px; }
+    .pin-input {
+      width: 100%; padding: 12px; font-size: 1.4rem; text-align: center; letter-spacing: 8px;
+      background: #141414; border: 1px solid var(--border); border-radius: 8px; color: var(--text); margin-bottom: 12px;
+    }
+    .error-msg { color: #ff5c5c; font-size: 0.85rem; min-height: 20px; margin-bottom: 10px; text-align: left; }
+    .ok-msg { color: var(--success); font-size: 0.85rem; min-height: 20px; margin-bottom: 10px; text-align: left; }
+
+    /* Video Player Modal */
+    .player-modal {
+      width: 100%; max-width: 1040px; background: #000; border: 1px solid var(--border);
+      border-radius: 12px; overflow: hidden; display: flex; flex-direction: column;
+    }
+    .player-header {
+      display: flex; justify-content: space-between; align-items: center; padding: 12px 16px;
+      background: #181818; border-bottom: 1px solid var(--border);
+    }
+    .video-stage, .player-container { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; overflow: hidden; }
+    video { width: 100%; height: 100%; object-fit: contain; transition: object-fit 0.2s; }
+    video.aspect-16-9 { object-fit: fill; }
+    video.aspect-4-3 { width: 75%; margin: 0 auto; display: block; object-fit: fill; }
+    video.aspect-zoom { object-fit: cover; }
+
+    .player-controls {
+      display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center;
+      padding: 12px 16px; background: #181818; border-top: 1px solid var(--border); font-size: 0.85rem;
+    }
+    .control-group { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    select {
+      background: #2b2b2b; color: #fff; border: 1px solid #444; padding: 6px 10px; border-radius: 6px; font-size: 0.85rem;
+    }
+    .telemetry { color: var(--success); font-family: monospace; font-size: 0.8rem; }
+
+    /* Toast */
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: #2b2b2b; color: #fff; padding: 10px 18px; border-radius: 8px;
+      border: 1px solid var(--border); font-size: 0.9rem; z-index: 300; display: none;
+    }
+    .toast.show { display: block; }
+
+    /* Tablet & Mobile Media Queries (768px and below) */
+    @media (max-width: 768px) {
+      header { padding: 10px 14px; gap: 8px; }
+      nav, .header { flex-wrap: wrap; gap: 8px; }
+      nav {
+        order: 3; width: 100%; flex-wrap: nowrap; overflow-x: auto;
+        gap: 12px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.08);
+        scrollbar-width: none;
+      }
+      nav::-webkit-scrollbar { display: none; }
+      .screen { padding-top: 98px; }
+      .container, .main-content { width: 100%; max-width: 100%; padding: 12px; }
+      .sidebar { width: 100%; position: static; }
+      .grid, .profile-grid, .channel-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+      .profiles-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+      .profile-card { width: 100%; }
+      button, input, select { min-height: 44px; font-size: 16px; }
+      .hero h1 { font-size: 1.8rem; }
+      .badge-bandwidth { display: none; }
+      .login-card { padding: 28px 22px; }
+    }
+
+    /* Small-Phone Media Query (480px and below) */
+    @media (max-width: 480px) {
+      .grid, .profile-grid, .channel-grid, .profiles-grid { grid-template-columns: 1fr; }
+      .player-container, video { width: 100%; aspect-ratio: 16 / 9; }
+    }
+
+    /* Android TV / 10-foot DPAD & Overscan Support */
+    @media (min-width: 1280px) and (pointer: coarse), (min-width: 1920px) {
+      body { padding: 24px 40px; }
+      button:focus-visible, .card:focus-visible, .profile-card:focus-visible, select:focus-visible, input:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 3px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <header id="appHeader" class="hidden">
+    <div class="brand" onclick="showScreen('home')">PLAYPLAX <span>v17</span></div>
+    <nav id="mainNav">
+      <button class="active" data-screen="home" onclick="showScreen('home')">Home</button>
+      <button data-screen="live" onclick="showScreen('live')">Live TV</button>
+      <button data-screen="movies" onclick="showScreen('movies')">Movies</button>
+      <button data-screen="profiles" onclick="showScreen('profiles')">Profiles &amp; Plan</button>
+      <button id="navAdminBtn" data-screen="admin" onclick="showScreen('admin')" style="display:none;">Admin Users</button>
+    </nav>
+    <div class="header-actions">
+      <div class="badge-bandwidth" title="ABR window locked between 0.64 Mbps and 1.0 Mbps">ABR: 0.64–1.0 Mbps</div>
+      <div class="profile-chip" onclick="handleProfileChipClick()">
+        <div class="avatar" id="headerAvatar">A</div>
+        <span id="headerProfileName">Admin</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- LOGIN SCREEN (Username & Password — No Gmail Required) -->
+  <section id="screen-login" class="screen active">
+    <div class="login-brand">PLAYPLAX <span>v17</span></div>
+    <div class="login-card">
+      <div class="auth-mode-toggle" role="tablist" aria-label="Authentication Portal">
+        <button type="button" id="tabAdminAuth" class="auth-mode-btn active" onclick="setAuthPortal('admin')">Admin (Username)</button>
+        <button type="button" id="tabCustomerAuth" class="auth-mode-btn" onclick="setAuthPortal('customer')">Customer (Gmail / Google)</button>
+      </div>
+      <h1 id="loginHeading">Admin Sign In</h1>
+      <p class="subtitle" id="loginSubtitle">Username &amp; password only. No Gmail or Google OAuth.</p>
+
+      <form id="loginForm" onsubmit="handleLogin(event)">
+        <div class="form-group" id="adminUsernameGroup">
+          <label for="loginUsername">Username</label>
+          <input
+            type="text"
+            id="loginUsername"
+            class="form-input"
+            placeholder="e.g. admin_user"
+            required
+            autocomplete="username"
+            pattern="[A-Za-z0-9_]{3,32}"
+            title="3–32 characters: letters, numbers, or underscore"
+          />
+        </div>
+        <div class="form-group" id="customerEmailGroup" style="display:none;">
+          <label for="loginEmail">Gmail / Email</label>
+          <input
+            type="email"
+            id="loginEmail"
+            class="form-input"
+            placeholder="name@gmail.com"
+            autocomplete="email"
+          />
+        </div>
+        <div class="form-group">
+          <label for="loginPassword">Password</label>
+          <input type="password" id="loginPassword" class="form-input" placeholder="••••••••" required autocomplete="current-password" />
+        </div>
+        <div class="login-options">
+          <label><input type="checkbox" id="rememberMe" checked /> Remember me</label>
+          <button type="button" id="resetPassBtn" onclick="showPasswordResetNotice()">Reset password?</button>
+        </div>
+        <div class="error-msg" id="loginError"></div>
+        <button type="submit" id="loginSubmitBtn" class="btn btn-primary btn-block">Sign In</button>
+      </form>
+
+      <div id="customerOAuthSection" style="display:none;">
+        <div class="auth-divider">or</div>
+        <button type="button" id="googleSignInBtn" class="google-btn" onclick="handleGoogleSignIn()">Continue with Google</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- HOME SCREEN -->
+  <section id="screen-home" class="screen">
+    <div class="hero" id="heroBanner">
+      <div class="hero-content">
+        <div class="hero-tag" id="heroTag">Featured • Smooth Low-Bandwidth Stream</div>
+        <h1 id="heroTitle">Ocean Horizon</h1>
+        <p id="heroDesc">Tuned for crisp playback on 0.64 Mbps to 1.0 Mbps connections with smart 15s–50s buffering and zero-stall adaptive bitrate switching.</p>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="playFeatured()">▶ Play Now</button>
+          <button class="btn btn-secondary" onclick="showScreen('profiles')">Switch Profile / Plan</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2 id="homeLiveHeading">Live TV Channels</h2>
+      <div class="grid channel-grid" id="homeLiveGrid"></div>
+    </div>
+
+    <div class="section" style="padding-bottom: 48px;">
+      <h2 id="homeVodHeading">Movies &amp; Series</h2>
+      <div class="grid" id="homeVodGrid"></div>
+    </div>
+  </section>
+
+  <!-- LIVE TV SCREEN -->
+  <section id="screen-live" class="screen">
+    <div class="section" style="padding-bottom: 48px;">
+      <h2 id="liveHeading">All Live TV Channels</h2>
+      <div class="grid channel-grid" id="allLiveGrid"></div>
+    </div>
+  </section>
+
+  <!-- MOVIES SCREEN -->
+  <section id="screen-movies" class="screen">
+    <div class="section" style="padding-bottom: 48px;">
+      <h2 id="moviesHeading">Movies &amp; VOD Library</h2>
+      <div class="grid" id="allMoviesGrid"></div>
+    </div>
+  </section>
+
+  <!-- PROFILES & PACKAGE SCREEN -->
+  <section id="screen-profiles" class="screen">
+    <div class="profiles-wrap container main-content">
+      <h1>Who's watching?</h1>
+      <p style="color: var(--muted); margin-top: 8px;">Select a profile. Protected profiles and exiting Kids Mode require your PIN.</p>
+
+      <div class="profiles-grid profile-grid" id="profilesGrid"></div>
+
+      <div class="package-box">
+        <h3>
+          <span>Active Package Details</span>
+          <span class="badge-bandwidth" id="pkgStatus">Active</span>
+        </h3>
+        <div class="pkg-grid" id="packageDetails"></div>
+      </div>
+
+      <div class="media-upload-box" id="mediaUploadSection">
+        <h3>Media Upload</h3>
+        <p>Load local video or HLS/MP4 media files into your session library for instant preview.</p>
+        <div class="upload-actions">
+          <input type="file" id="mediaUploadInput" accept="video/*,.m3u8" multiple style="display:none;" onchange="handleMediaUpload(event)" />
+          <button type="button" class="btn btn-primary" onclick="document.getElementById('mediaUploadInput').click()">⬆ Upload Media</button>
+        </div>
+        <div class="uploaded-list" id="uploadedMediaList"></div>
+      </div>
+
+      <div style="margin-top: 28px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+        <button class="btn btn-secondary" onclick="openChangePasswordModal()">Change Password</button>
+        <button class="btn btn-secondary" onclick="handleLogout()">Sign Out</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ADMIN USER MANAGEMENT SCREEN (Super Admin / Admin) -->
+  <section id="screen-admin" class="screen">
+    <div class="profiles-wrap container main-content">
+      <h1>Admin Account &amp; Password Console</h1>
+      <p style="color: var(--muted); margin-top: 8px;">Create username/password accounts and perform direct resets without email or Gmail.</p>
+
+      <div class="admin-panel">
+        <h3>
+          <span>Create Admin / Package User</span>
+          <span class="pill admin" id="adminRoleBadge">authMode: username_password</span>
+        </h3>
+        <p>Reserves <code>usernames/{username}</code> and writes <code>users/{uid}</code>. Provisioning the Auth credential via Cloud Function is recommended in production.</p>
+        <form id="createUserForm" onsubmit="handleCreateUser(event)">
+          <div class="admin-grid">
+            <div class="form-group">
+              <label for="newUsername">Username (lowercase, a-z, 0-9, _)</label>
+              <input type="text" id="newUsername" class="form-input" placeholder="e.g. operator_01" required />
+            </div>
+            <div class="form-group">
+              <label for="newDisplayName">Display Name</label>
+              <input type="text" id="newDisplayName" class="form-input" placeholder="e.g. Operations Lead" required />
+            </div>
+            <div class="form-group">
+              <label for="newPassword">Initial Password</label>
+              <input type="password" id="newPassword" class="form-input" minlength="8" placeholder="Min 8 chars" required />
+            </div>
+            <div class="form-group">
+              <label for="newRole">Role</label>
+              <select id="newRole" class="form-select">
+                <option value="user">user</option>
+                <option value="admin">admin</option>
+                <option value="super_admin">super_admin</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="newPackageId">Package ID</label>
+              <input type="text" id="newPackageId" class="form-input" value="pkg_family_hd" required />
+            </div>
+          </div>
+          <div class="error-msg" id="adminError"></div>
+          <div class="ok-msg" id="adminSuccess"></div>
+          <button type="submit" class="btn btn-primary">Create Account</button>
+        </form>
+      </div>
+
+      <div class="admin-panel">
+        <h3><span>Directory &amp; Direct Password Reset</span></h3>
+        <div class="user-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Username</th>
+                <th>Display Name</th>
+                <th>Role</th>
+                <th>Package ID</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="adminUsersTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CHANGE PASSWORD MODAL (Logged-in User) -->
+  <div class="modal-backdrop" id="changePasswordModal">
+    <div class="modal">
+      <h3>Change Password</h3>
+      <p>Update your account password directly without email verification.</p>
+      <form onsubmit="handleChangePassword(event)">
+        <div class="form-group">
+          <label for="currentPassInput">Current Password</label>
+          <input type="password" id="currentPassInput" class="form-input" required autocomplete="current-password" />
+        </div>
+        <div class="form-group">
+          <label for="newPassInput">New Password (min 8 chars)</label>
+          <input type="password" id="newPassInput" class="form-input" minlength="8" required autocomplete="new-password" />
+        </div>
+        <div class="error-msg" id="changePassError"></div>
+        <div class="btn-row" style="justify-content: center;">
+          <button type="button" class="btn btn-secondary" onclick="closeChangePasswordModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Update Password</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- PIN VERIFICATION MODAL -->
+  <div class="modal-backdrop" id="pinModal">
+    <div class="modal">
+      <h3 id="pinTitle">Enter Profile PIN</h3>
+      <p id="pinSubtitle">Enter your 4-digit PIN (default PIN: 1234).</p>
+      <input type="password" id="pinInput" class="pin-input" maxlength="6" inputmode="numeric" placeholder="••••" />
+      <div class="error-msg" id="pinError"></div>
+      <div class="btn-row" style="justify-content: center;">
+        <button class="btn btn-secondary" onclick="closePinModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="submitPin()">Verify PIN</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIDEO PLAYER MODAL -->
+  <div class="modal-backdrop" id="playerModal">
+    <div class="player-modal">
+      <div class="player-header">
+        <div>
+          <strong id="playerTitle">Now Playing</strong>
+          <span id="playerBadge" class="card-badge live" style="margin-left: 8px;">LIVE</span>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="closePlayer()">✕ Close</button>
+      </div>
+
+      <div class="video-stage player-container" id="videoStage">
+        <video id="videoEl" controls playsinline></video>
+      </div>
+
+      <div class="player-controls">
+        <div class="control-group">
+          <label for="aspectSelect">Aspect Ratio:</label>
+          <select id="aspectSelect" onchange="changeAspectRatio(this.value)">
+            <option value="fit">Auto / Fit</option>
+            <option value="16-9">16:9 Stretch</option>
+            <option value="4-3">4:3 Classic</option>
+            <option value="zoom">Fill / Zoom</option>
+          </select>
+          <button class="btn btn-secondary btn-sm" onclick="toggleFullscreenLandscape()">⛶ Fullscreen</button>
+        </div>
+        <div class="telemetry" id="playerTelemetry">Bitrate Cap: 640–1000 kbps • Buffer: Ready</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+    import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-analytics.js";
+    import {
+      getAuth,
+      onAuthStateChanged,
+      signInWithEmailAndPassword,
+      signInWithPopup,
+      GoogleAuthProvider,
+      sendPasswordResetEmail,
+      updatePassword,
+      reauthenticateWithCredential,
+      EmailAuthProvider,
+      signOut,
+      setPersistence,
+      browserLocalPersistence,
+      browserSessionPersistence
+    } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      getDoc,
+      setDoc,
+      updateDoc,
+      collection,
+      getDocs,
+      onSnapshot,
+      runTransaction,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCusaJcKnYj8grweUVqkHxD4FzSy37ciE4",
+      authDomain: "playplax-3ea28.firebaseapp.com",
+      projectId: "playplax-3ea28",
+      storageBucket: "playplax-3ea28.firebasestorage.app",
+      messagingSenderId: "669557086590",
+      appId: "1:669557086590:web:5723917d9e2b65c107fb2f",
+      measurementId: "G-20KJG1QJQP"
+    };
+
+    const INTERNAL_AUTH_DOMAIN = "playplax.internal";
+    const app = initializeApp(firebaseConfig);
+    try { getAnalytics(app); } catch (_) {}
+
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const googleProvider = new GoogleAuthProvider();
+
+    const STREAM_CONFIG = {
+      minVideoBitrate: 640_000,
+      maxVideoBitrate: 1_000_000,
+      liveMinBufferMs: 15_000,
+      vodMinBufferMs: 30_000,
+      maxBufferMs: 50_000,
+      bandwidthSafetyFactor: 0.7
+    };
+
+    const DEFAULT_PROFILES = [
+      { id: "admin", name: "Admin", role: "Account Owner", color: "#e50914", isKids: false, pinRequired: true, pin: "1234" },
+      { id: "family", name: "Family", role: "Standard Profile", color: "#2d6a4f", isKids: false, pinRequired: false, pin: "" },
+      { id: "kids", name: "Kids Mode", role: "Kid-Safe Catalog", color: "#00b4d8", isKids: true, pinRequired: false, pin: "" }
+    ];
+
+    let activePackage = {
+      name: "Playplax Family HD",
+      packageId: "pkg_family_hd",
+      price: "$9.99 / mo",
+      validity: "Expires Dec 31, 2026",
+      deviceLimit: "4 Devices",
+      entitlements: "Live TV + Movies",
+      status: "Active"
+    };
+
+    const CATALOG = {
+      live: [
+        { id: "live-1", title: "Playplax News 24", category: "News", rating: "PG", kidsSafe: false, isLive: true, url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" },
+        { id: "live-2", title: "Kids Cartoon Live", category: "Animation", rating: "G", kidsSafe: true, isLive: true, url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" },
+        { id: "live-3", title: "Sports Action TV", category: "Sports", rating: "PG-13", kidsSafe: false, isLive: true, url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" },
+        { id: "live-4", title: "Discovery Junior", category: "Education", rating: "G", kidsSafe: true, isLive: true, url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" }
+      ],
+      vod: [
+        { id: "vod-1", title: "Ocean Horizon", category: "Documentary", rating: "PG", kidsSafe: true, isLive: false, url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4" },
+        { id: "vod-2", title: "Nightfall Protocol", category: "Action", rating: "R", kidsSafe: false, isLive: false, url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4" },
+        { id: "vod-3", title: "Little Explorers", category: "Animation", rating: "G", kidsSafe: true, isLive: false, url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4" },
+        { id: "vod-4", title: "Midnight Signal", category: "Thriller", rating: "PG-13", kidsSafe: false, isLive: false, url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4" }
+      ]
+    };
+
+    let profiles = [...DEFAULT_PROFILES];
+    let currentProfile = JSON.parse(localStorage.getItem("playplax_profile")) || profiles[0];
+    let currentUserRole = "user";
+    let isSuperAdmin = false;
+    let uploadedMedia = [];
+    let adminDirectory = [];
+    let pendingAction = null;
+    let hlsInstance = null;
+    let unsubscribeUserDoc = null;
+    let hasRedirectedOnLogin = false;
+    let authPortalMode = 'admin';
+
+    function normalizeUsername(raw) {
+      return String(raw || "").trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
+    }
+
+    function usernameToInternalEmail(username) {
+      return `${normalizeUsername(username)}@${INTERNAL_AUTH_DOMAIN}`;
+    }
+
+    function init() {
+      applyProfileUI();
+      renderCatalogs();
+      renderProfiles();
+      renderPackage();
+      renderUploadedMedia();
+      renderAdminUsersTable();
+
+      const savedAspect = localStorage.getItem("playplax_aspect") || "fit";
+      document.getElementById("aspectSelect").value = savedAspect;
+      changeAspectRatio(savedAspect);
+
+      window.addEventListener("scroll", () => {
+        document.getElementById("appHeader").classList.toggle("scrolled", window.scrollY > 20);
+      });
+
+      onAuthStateChanged(auth, async (user) => {
+        if (unsubscribeUserDoc) {
+          unsubscribeUserDoc();
+          unsubscribeUserDoc = null;
+        }
+        if (user) {
+          const tokenResult = await user.getIdTokenResult().catch(() => null);
+          const claimRole = tokenResult?.claims?.role;
+          currentUserRole = claimRole || "user";
+          isSuperAdmin = claimRole === "super_admin";
+
+          document.getElementById("appHeader").classList.remove("hidden");
+          await syncUserFirestore(user.uid);
+          refreshAdminVisibility();
+          if (!hasRedirectedOnLogin) {
+            hasRedirectedOnLogin = true;
+            switchScreenInternal("profiles");
+          }
+        } else {
+          hasRedirectedOnLogin = false;
+          currentUserRole = "user";
+          isSuperAdmin = false;
+          profiles = [...DEFAULT_PROFILES];
+          currentProfile = profiles[0];
+          applyProfileUI();
+          renderProfiles();
+          refreshAdminVisibility();
+          document.getElementById("appHeader").classList.add("hidden");
+          switchScreenInternal("login");
+        }
+      });
+    }
+
+    function refreshAdminVisibility() {
+      const canManage = currentUserRole === "admin" || currentUserRole === "super_admin";
+      document.getElementById("navAdminBtn").style.display = canManage ? "inline-block" : "none";
+      if (canManage) loadAdminDirectory();
+    }
+
+    async function syncUserFirestore(uid) {
+      const userRef = doc(db, "users", uid);
+      try {
+        const snap = await getDoc(userRef);
+        if (snap.exists()) applyUserDocData(snap.data());
+      } catch (err) {
+        console.warn("Firestore initial read error:", err.code || err.message);
+      }
+      unsubscribeUserDoc = onSnapshot(userRef, (snap) => {
+        if (snap.exists()) applyUserDocData(snap.data());
+      }, (err) => {
+        console.warn("Firestore listener error:", err.code || err.message);
+      });
+    }
+
+    function applyUserDocData(data) {
+      if (data.role) {
+        currentUserRole = data.role;
+        isSuperAdmin = data.role === "super_admin";
+        refreshAdminVisibility();
+      }
+      if (data.packageId) {
+        activePackage.packageId = data.packageId;
+      }
+      if (data.package) {
+        activePackage = {
+          name: data.package.name || activePackage.name,
+          packageId: data.package.packageId || data.packageId || activePackage.packageId,
+          price: data.package.price || activePackage.price,
+          validity: data.package.validity || activePackage.validity,
+          deviceLimit: data.package.deviceLimit || activePackage.deviceLimit,
+          entitlements: data.package.entitlements || activePackage.entitlements,
+          status: data.package.status || activePackage.status
+        };
+      }
+      renderPackage();
+
+      if (Array.isArray(data.profiles) && data.profiles.length > 0) {
+        profiles = data.profiles.map((p, idx) => ({
+          id: p.id || `p-${idx}`,
+          name: p.name || "Profile",
+          role: p.role || (p.isKids ? "Kid-Safe Catalog" : "Standard Profile"),
+          color: p.color || (p.isKids ? "#00b4d8" : "#e50914"),
+          isKids: Boolean(p.isKids),
+          pinRequired: Boolean(p.pinRequired),
+          pin: p.pin ? String(p.pin) : ""
+        }));
+        const matched = profiles.find(p => p.id === currentProfile.id) || profiles[0];
+        currentProfile = matched;
+        localStorage.setItem("playplax_profile", JSON.stringify(currentProfile));
+        applyProfileUI();
+        renderProfiles();
+      }
+    }
+
+    function mapAuthError(err) {
+      switch (err?.code) {
+        case "auth/invalid-credential":
+        case "auth/wrong-password":
+        case "auth/user-not-found":
+          return "Invalid username or password.";
+        case "auth/user-disabled":
+          return "This account has been disabled.";
+        case "auth/too-many-requests":
+          return "Too many attempts. Please wait and try again.";
+        case "auth/network-request-failed":
+          return "Network error. Check your connection.";
+        default:
+          return "Sign-in failed. Please try again.";
+      }
+    }
+
+    async function resolveInternalEmail(username) {
+      const clean = normalizeUsername(username);
+      if (!clean || clean.length < 3) return null;
+      try {
+        const resSnap = await getDoc(doc(db, "usernames", clean));
+        if (resSnap.exists() && resSnap.data()?.authEmail) {
+          return resSnap.data().authEmail;
+        }
+      } catch (_) {}
+      return usernameToInternalEmail(clean);
+    }
+
+    function setAuthPortal(mode) {
+      authPortalMode = mode === 'customer' ? 'customer' : 'admin';
+      const isCustomer = authPortalMode === 'customer';
+      document.getElementById('tabAdminAuth').classList.toggle('active', !isCustomer);
+      document.getElementById('tabCustomerAuth').classList.toggle('active', isCustomer);
+      document.getElementById('loginHeading').textContent = isCustomer ? 'Customer Sign In' : 'Admin Sign In';
+      document.getElementById('loginSubtitle').textContent = isCustomer
+        ? 'Sign in with Gmail/email or continue with Google OAuth.'
+        : 'Username & password only. No Gmail or Google OAuth.';
+      document.getElementById('adminUsernameGroup').style.display = isCustomer ? 'none' : 'block';
+      document.getElementById('customerEmailGroup').style.display = isCustomer ? 'block' : 'none';
+      document.getElementById('customerOAuthSection').style.display = isCustomer ? 'block' : 'none';
+      document.getElementById('loginUsername').required = !isCustomer;
+      document.getElementById('loginEmail').required = isCustomer;
+      document.getElementById('loginError').textContent = '';
+    }
+
+    async function handleGoogleSignIn() {
+      const errorEl = document.getElementById('loginError');
+      const btn = document.getElementById('googleSignInBtn');
+      errorEl.textContent = '';
+      btn.disabled = true;
+      try {
+        await setPersistence(auth, document.getElementById('rememberMe').checked ? browserLocalPersistence : browserSessionPersistence);
+        const cred = await signInWithPopup(auth, googleProvider);
+        await setDoc(doc(db, 'users', cred.user.uid), {
+          email: cred.user.email || '',
+          displayName: cred.user.displayName || 'Customer',
+          role: 'customer',
+          authMode: 'google_oauth',
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+        showToast('Signed in with Google');
+      } catch (err) {
+        errorEl.textContent = mapAuthError(err);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function handleLogin(event) {
+      event.preventDefault();
+      const password = document.getElementById("loginPassword").value;
+      const remember = document.getElementById("rememberMe").checked;
+      const errorEl = document.getElementById("loginError");
+      const btn = document.getElementById("loginSubmitBtn");
+      errorEl.textContent = "";
+
+      if (authPortalMode === "customer") {
+        const email = document.getElementById("loginEmail").value.trim().toLowerCase();
+        if (!email) {
+          errorEl.textContent = "Please enter your Gmail or email address.";
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = "Signing In...";
+        try {
+          await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
+          const cred = await signInWithEmailAndPassword(auth, email, password);
+          await setDoc(doc(db, "users", cred.user.uid), {
+            email,
+            role: "customer",
+            authMode: "email_password",
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+          showToast(`Signed in as ${email}`);
+        } catch (err) {
+          errorEl.textContent = mapAuthError(err);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Sign In";
+        }
+        return;
+      }
+
+      const rawUsername = document.getElementById("loginUsername").value;
+      const username = normalizeUsername(rawUsername);
+      if (!username || username !== rawUsername.trim().toLowerCase()) {
+        errorEl.textContent = "Username must be 3–32 characters (letters, numbers, underscore).";
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Signing In...";
+      try {
+        const syntheticEmail = await resolveInternalEmail(username);
+        await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
+        await signInWithEmailAndPassword(auth, syntheticEmail, password);
+        showToast(`Signed in as @${username}`);
+      } catch (err) {
+        errorEl.textContent = mapAuthError(err);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Sign In";
+      }
+    }
+
+    async function showPasswordResetNotice() {
+      const errorEl = document.getElementById("loginError");
+      if (authPortalMode === "customer") {
+        const email = document.getElementById("loginEmail").value.trim().toLowerCase();
+        if (!email) {
+          errorEl.textContent = "Enter your Gmail/email above first to send a reset link.";
+          return;
+        }
+        try {
+          await sendPasswordResetEmail(auth, email);
+          errorEl.style.color = "var(--success)";
+          errorEl.textContent = `Password reset email sent to ${email}.`;
+          setTimeout(() => { errorEl.style.color = ""; }, 4000);
+        } catch (err) {
+          errorEl.textContent = mapAuthError(err);
+        }
+        return;
+      }
+      errorEl.textContent = "Email reset is disabled for Admin. Ask a Super Admin to reset your password or change it after signing in.";
+    }
+
+    async function handleLogout() {
+      try {
+        await signOut(auth);
+        document.getElementById("loginPassword").value = "";
+        showToast("Signed out");
+      } catch (_) {
+        showToast("Could not sign out.");
+      }
+    }
+
+    function openChangePasswordModal() {
+      document.getElementById("currentPassInput").value = "";
+      document.getElementById("newPassInput").value = "";
+      document.getElementById("changePassError").textContent = "";
+      document.getElementById("changePasswordModal").classList.add("open");
+    }
+
+    function closeChangePasswordModal() {
+      document.getElementById("changePasswordModal").classList.remove("open");
+    }
+
+    async function handleChangePassword(event) {
+      event.preventDefault();
+      const user = auth.currentUser;
+      const errorEl = document.getElementById("changePassError");
+      errorEl.textContent = "";
+      if (!user || !user.email) {
+        errorEl.textContent = "No active session.";
+        return;
+      }
+      const currentPass = document.getElementById("currentPassInput").value;
+      const newPass = document.getElementById("newPassInput").value;
+      try {
+        const cred = EmailAuthProvider.credential(user.email, currentPass);
+        await reauthenticateWithCredential(user, cred);
+        await updatePassword(user, newPass);
+        closeChangePasswordModal();
+        showToast("Password updated");
+      } catch (err) {
+        errorEl.textContent = mapAuthError(err);
+      }
+    }
+
+    async function loadAdminDirectory() {
+      try {
+        const snap = await getDocs(collection(db, "users"));
+        adminDirectory = snap.docs.map(d => ({ uid: d.id, ...d.data() }));
+      } catch (_) {
+        if (!adminDirectory.length) {
+          adminDirectory = [
+            { uid: auth.currentUser?.uid || "self", username: "admin", displayName: "Primary Admin", role: currentUserRole, packageId: activePackage.packageId, status: "active" }
+          ];
+        }
+      }
+      renderAdminUsersTable();
+    }
+
+    function renderAdminUsersTable() {
+      const tbody = document.getElementById("adminUsersTableBody");
+      if (!adminDirectory.length) {
+        tbody.innerHTML = `<tr><td colspan="6" style="color:var(--muted);">No records loaded yet.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = adminDirectory.map(u => {
+        const roleClass = (u.role === "admin" || u.role === "super_admin") ? "pill admin" : "pill";
+        const resetBtn = isSuperAdmin
+          ? `<button type="button" class="btn btn-secondary btn-sm" onclick="triggerSuperAdminReset('${u.uid}', '${u.username || ""}')">Reset Password</button>`
+          : `<span style="color:var(--muted);font-size:0.78rem;">Super Admin only</span>`;
+        return `
+          <tr>
+            <td>@${u.username || "user"}</td>
+            <td>${u.displayName || "-"}</td>
+            <td><span class="${roleClass}">${u.role || "user"}</span></td>
+            <td>${u.packageId || "-"}</td>
+            <td><span class="pill active">${u.status || "active"}</span></td>
+            <td>${resetBtn}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function handleCreateUser(event) {
+      event.preventDefault();
+      const errEl = document.getElementById("adminError");
+      const okEl = document.getElementById("adminSuccess");
+      errEl.textContent = "";
+      okEl.textContent = "";
+
+      const rawUsername = document.getElementById("newUsername").value;
+      const username = normalizeUsername(rawUsername);
+      const displayName = document.getElementById("newDisplayName").value.trim();
+      const role = document.getElementById("newRole").value;
+      const packageId = document.getElementById("newPackageId").value.trim();
+
+      if (!username || username !== rawUsername.trim().toLowerCase() || username.length < 3) {
+        errEl.textContent = "Username must be 3–32 lowercase alphanumeric/underscore characters.";
+        return;
+      }
+
+      const reservationRef = doc(db, "usernames", username);
+      const pendingUid = `pending_${username}`;
+      const syntheticEmail = usernameToInternalEmail(username);
+
+      try {
+        await runTransaction(db, async (tx) => {
+          const existing = await tx.get(reservationRef);
+          if (existing.exists()) {
+            throw new Error("USERNAME_TAKEN");
+          }
+          tx.set(reservationRef, {
+            username,
+            uid: pendingUid,
+            authEmail: syntheticEmail,
+            createdAt: serverTimestamp()
+          });
+          tx.set(doc(db, "users", pendingUid), {
+            username,
+            displayName,
+            role,
+            packageId,
+            status: "pending_auth_provisioning",
+            authMode: "username_password",
+            createdAt: serverTimestamp()
+          });
+        });
+
+        okEl.textContent = `Reserved @${username} and staged users/${pendingUid}. Complete Auth credential creation via Admin Cloud Function.`;
+        document.getElementById("createUserForm").reset();
+        document.getElementById("newPackageId").value = "pkg_family_hd";
+        await loadAdminDirectory();
+      } catch (err) {
+        if (err.message === "USERNAME_TAKEN") {
+          errEl.textContent = `Username @${username} is already taken.`;
+        } else {
+          errEl.textContent = "Could not reserve username. Check Firestore rules and admin claims.";
+        }
+      }
+    }
+
+    async function triggerSuperAdminReset(uid, username) {
+      if (!isSuperAdmin) {
+        showToast("Super Admin role required.");
+        return;
+      }
+      const nextTemp = prompt(`Enter new temporary password for @${username || uid} (min 8 chars):`);
+      if (!nextTemp || nextTemp.length < 8) {
+        showToast("Password reset cancelled.");
+        return;
+      }
+      try {
+        await updateDoc(doc(db, "users", uid), {
+          passwordResetRequestedAt: serverTimestamp(),
+          requirePasswordChange: true
+        });
+        showToast(`Reset queued for @${username || uid} via Admin SDK.`);
+      } catch (_) {
+        showToast("Failed to queue password reset.");
+      }
+    }
+
+    function showScreen(name) {
+      if (name === "admin" && currentUserRole !== "admin" && currentUserRole !== "super_admin") {
+        showToast("Admin access required.");
+        return;
+      }
+      if (currentProfile.isKids && name === "profiles") {
+        openPinModal("Exit Kids Mode", "Enter PIN to access Profiles & Account.", () => {
+          switchScreenInternal("profiles");
+        });
+        return;
+      }
+      switchScreenInternal(name);
+    }
+
+    function switchScreenInternal(name) {
+      document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+      document.getElementById(`screen-${name}`).classList.add("active");
+      document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b.dataset.screen === name));
+      if (name === "admin") loadAdminDirectory();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function handleProfileChipClick() {
+      if (currentProfile.isKids) {
+        openPinModal("Exit Kids Mode", "Enter PIN to switch profiles.", () => {
+          switchScreenInternal("profiles");
+        });
+      } else {
+        switchScreenInternal("profiles");
+      }
+    }
+
+    function applyProfileUI() {
+      document.body.classList.toggle("kids-mode", currentProfile.isKids);
+      document.getElementById("headerAvatar").textContent = currentProfile.name.charAt(0).toUpperCase();
+      document.getElementById("headerAvatar").style.background = currentProfile.color;
+      document.getElementById("headerProfileName").textContent = currentProfile.name;
+
+      document.getElementById("homeLiveHeading").textContent = currentProfile.isKids ? "Kids Live Channels" : "Live TV Channels";
+      document.getElementById("homeVodHeading").textContent = currentProfile.isKids ? "Kids Movies & Shows" : "Movies & Series";
+      renderCatalogs();
+    }
+
+    function renderCatalogs() {
+      const liveItems = currentProfile.isKids ? CATALOG.live.filter(i => i.kidsSafe) : CATALOG.live;
+      const vodItems = currentProfile.isKids ? CATALOG.vod.filter(i => i.kidsSafe) : CATALOG.vod;
+
+      const makeCard = item => `
+        <div class="card" tabindex="0" onclick='openPlayer(${JSON.stringify(item).replace(/'/g, "&apos;")})'>
+          <div class="card-thumb">
+            <span class="card-badge ${item.isLive ? "live" : ""}">${item.isLive ? "LIVE" : "VOD"}</span>
+            <span class="card-badge">${item.rating}</span>
+          </div>
+          <div class="card-body">
+            <div class="card-title">${item.title}</div>
+            <div class="card-meta">${item.category} • 0.64–1.0 Mbps</div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById("homeLiveGrid").innerHTML = liveItems.map(makeCard).join("");
+      document.getElementById("allLiveGrid").innerHTML = liveItems.map(makeCard).join("");
+      document.getElementById("homeVodGrid").innerHTML = vodItems.map(makeCard).join("");
+      document.getElementById("allMoviesGrid").innerHTML = vodItems.map(makeCard).join("");
+    }
+
+    function renderProfiles() {
+      document.getElementById("profilesGrid").innerHTML = profiles.map(p => `
+        <div class="profile-card" tabindex="0" onclick="selectProfile('${p.id}')">
+          <div class="avatar-lg" style="background: ${p.color};">${p.name.charAt(0)}</div>
+          <div class="profile-name">${p.name}</div>
+          <div class="profile-role">${p.role}${p.pinRequired ? " 🔒" : ""}</div>
+        </div>
+      `).join("");
+    }
+
+    function renderPackage() {
+      document.getElementById("pkgStatus").textContent = activePackage.status || "Active";
+      document.getElementById("packageDetails").innerHTML = `
+        <div class="pkg-stat"><div class="label">Plan</div><div class="val">${activePackage.name}</div></div>
+        <div class="pkg-stat"><div class="label">Package ID</div><div class="val">${activePackage.packageId}</div></div>
+        <div class="pkg-stat"><div class="label">Price</div><div class="val">${activePackage.price}</div></div>
+        <div class="pkg-stat"><div class="label">Validity</div><div class="val">${activePackage.validity}</div></div>
+        <div class="pkg-stat"><div class="label">Devices</div><div class="val">${activePackage.deviceLimit}</div></div>
+        <div class="pkg-stat"><div class="label">Access</div><div class="val">${activePackage.entitlements}</div></div>
+      `;
+    }
+
+    function handleMediaUpload(event) {
+      const files = Array.from(event.target.files || []);
+      if (!files.length) return;
+      files.forEach(file => {
+        const url = URL.createObjectURL(file);
+        uploadedMedia.unshift({
+          id: `upload-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          title: file.name,
+          category: "Uploaded Media",
+          rating: "LOCAL",
+          kidsSafe: true,
+          isLive: file.name.toLowerCase().endsWith(".m3u8"),
+          url
+        });
+      });
+      renderUploadedMedia();
+      showToast(`Added ${files.length} media file(s)`);
+      event.target.value = "";
+    }
+
+    function renderUploadedMedia() {
+      const list = document.getElementById("uploadedMediaList");
+      if (!uploadedMedia.length) {
+        list.innerHTML = "";
+        return;
+      }
+      list.innerHTML = uploadedMedia.map((item, idx) => `
+        <div class="uploaded-item">
+          <span>${item.title}</span>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="playUploaded(${idx})">▶ Play</button>
+        </div>
+      `).join("");
+    }
+
+    function playUploaded(idx) {
+      const item = uploadedMedia[idx];
+      if (item) openPlayer(item);
+    }
+
+    function selectProfile(id) {
+      const target = profiles.find(p => p.id === id);
+      if (!target) return;
+
+      const finishSwitch = () => {
+        currentProfile = target;
+        localStorage.setItem("playplax_profile", JSON.stringify(currentProfile));
+        applyProfileUI();
+        switchScreenInternal("home");
+        showToast(`Switched to ${target.name}`);
+      };
+
+      if (target.pinRequired || (currentProfile.isKids && !target.isKids)) {
+        const expectedPin = target.pin || profiles.find(p => p.pin)?.pin || "1234";
+        openPinModal(`Unlock ${target.name}`, "Enter your profile PIN.", finishSwitch, expectedPin);
+      } else {
+        finishSwitch();
+      }
+    }
+
+    let expectedPinValue = "1234";
+
+    function openPinModal(title, subtitle, onSuccess, pin = "1234") {
+      expectedPinValue = pin;
+      document.getElementById("pinTitle").textContent = title;
+      document.getElementById("pinSubtitle").textContent = subtitle;
+      document.getElementById("pinInput").value = "";
+      document.getElementById("pinError").textContent = "";
+      pendingAction = onSuccess;
+      document.getElementById("pinModal").classList.add("open");
+      setTimeout(() => document.getElementById("pinInput").focus(), 100);
+    }
+
+    function closePinModal() {
+      document.getElementById("pinModal").classList.remove("open");
+      pendingAction = null;
+    }
+
+    function submitPin() {
+      const val = document.getElementById("pinInput").value.trim();
+      if (val === expectedPinValue) {
+        const cb = pendingAction;
+        closePinModal();
+        if (cb) cb();
+      } else {
+        document.getElementById("pinError").textContent = "Incorrect PIN.";
+      }
+    }
+
+    function playFeatured() {
+      const item = currentProfile.isKids ? CATALOG.vod.find(i => i.kidsSafe) : CATALOG.vod[0];
+      openPlayer(item);
+    }
+
+    function openPlayer(item) {
+      document.getElementById("playerTitle").textContent = item.title;
+      document.getElementById("playerBadge").textContent = item.isLive ? "LIVE" : "VOD";
+      document.getElementById("playerModal").classList.add("open");
+
+      const video = document.getElementById("videoEl");
+      const telemetry = document.getElementById("playerTelemetry");
+
+      if (hlsInstance) {
+        hlsInstance.destroy();
+        hlsInstance = null;
+      }
+
+      if (item.url.endsWith(".m3u8") && Hls.isSupported()) {
+        hlsInstance = new Hls({
+          maxBufferLength: STREAM_CONFIG.maxBufferMs / 1000,
+          maxMaxBufferLength: STREAM_CONFIG.maxBufferMs / 1000,
+          backBufferLength: 25,
+          abrBandWidthFactor: STREAM_CONFIG.bandwidthSafetyFactor,
+          abrBandWidthUpFactor: 0.7,
+          capLevelToPlayerSize: false
+        });
+        hlsInstance.loadSource(item.url);
+        hlsInstance.attachMedia(video);
+        hlsInstance.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
+          const inRange = data.levels
+            .map((lvl, idx) => ({ idx, bitrate: lvl.bitrate }))
+            .filter(l => l.bitrate >= STREAM_CONFIG.minVideoBitrate && l.bitrate <= STREAM_CONFIG.maxVideoBitrate);
+          if (inRange.length > 0) {
+            hlsInstance.autoLevelCapping = inRange[inRange.length - 1].idx;
+          } else {
+            const underCap = data.levels
+              .map((lvl, idx) => ({ idx, bitrate: lvl.bitrate }))
+              .filter(l => l.bitrate <= STREAM_CONFIG.maxVideoBitrate);
+            hlsInstance.autoLevelCapping = underCap.length > 0 ? underCap[underCap.length - 1].idx : 0;
+          }
+          video.play().catch(() => {});
+        });
+        hlsInstance.on(Hls.Events.LEVEL_SWITCHED, (_, data) => {
+          const lvl = hlsInstance.levels[data.level];
+          const kbps = lvl ? Math.round(lvl.bitrate / 1000) : "Auto";
+          telemetry.textContent = `HLS ABR: ${kbps} kbps (Window: 640–1000 kbps) • Smooth Buffer Active`;
+        });
+      } else {
+        video.src = item.url;
+        video.play().catch(() => {});
+        telemetry.textContent = `Direct Stream • Target Buffer: ${item.isLive ? "15–50s" : "30–50s"} • Cap: 0.64–1.0 Mbps`;
+      }
+    }
+
+    function closePlayer() {
+      const video = document.getElementById("videoEl");
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+      if (hlsInstance) {
+        hlsInstance.destroy();
+        hlsInstance = null;
+      }
+      document.getElementById("playerModal").classList.remove("open");
+    }
+
+    function changeAspectRatio(mode) {
+      const video = document.getElementById("videoEl");
+      video.className = "";
+      if (mode === "16-9") video.classList.add("aspect-16-9");
+      if (mode === "4-3") video.classList.add("aspect-4-3");
+      if (mode === "zoom") video.classList.add("aspect-zoom");
+      localStorage.setItem("playplax_aspect", mode);
+    }
+
+    async function toggleFullscreenLandscape() {
+      const stage = document.getElementById("videoStage");
+      try {
+        if (!document.fullscreenElement) {
+          await stage.requestFullscreen();
+          if (screen.orientation && screen.orientation.lock) {
+            screen.orientation.lock("landscape").catch(() => {});
+          }
+        } else {
+          await document.exitFullscreen();
+        }
+      } catch (e) {
+        showToast("Fullscreen unavailable in this browser.");
+      }
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    Object.assign(window, {
+      showScreen,
+      setAuthPortal,
+      handleGoogleSignIn,
+      handleProfileChipClick,
+      handleLogin,
+      showPasswordResetNotice,
+      handleLogout,
+      openChangePasswordModal,
+      closeChangePasswordModal,
+      handleChangePassword,
+      handleCreateUser,
+      triggerSuperAdminReset,
+      selectProfile,
+      handleMediaUpload,
+      playUploaded,
+      openPinModal,
+      closePinModal,
+      submitPin,
+      playFeatured,
+      openPlayer,
+      closePlayer,
+      changeAspectRatio,
+      toggleFullscreenLandscape
+    });
+
+    init();
+  </script>
+</body>
+</html>
