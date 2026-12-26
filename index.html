@@ -1,0 +1,2005 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Playplax — Admin & Streaming Dashboard (v17)</title>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+  <style>
+    :root {
+      --bg: #141414;
+      --surface: #1f1f1f;
+      --surface-hover: #2b2b2b;
+      --accent: #e50914;
+      --accent-hover: #f6121d;
+      --text: #ffffff;
+      --muted: #b3b3b3;
+      --border: #333333;
+      --kids-accent: #00b4d8;
+      --success: #46d369;
+      --warn: #f5a623;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    html, body { margin: 0; padding: 0; width: 100%; max-width: 100%; overflow-x: hidden; background: #141414; color: var(--text); min-height: 100vh; }
+    body.kids-mode { --accent: var(--kids-accent); background: #0b192c; }
+    img, video, iframe { max-width: 100%; height: auto; }
+
+    /* Header / Navbar */
+    header {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 24px; gap: 12px; flex-wrap: wrap;
+      background: linear-gradient(180deg, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.4) 70%, transparent 100%);
+      transition: background 0.3s;
+    }
+    header.scrolled { background: rgba(20, 20, 20, 0.96); border-bottom: 1px solid var(--border); }
+    header.hidden { display: none; }
+    .brand { font-size: 1.35rem; font-weight: 800; letter-spacing: 1px; color: var(--accent); cursor: pointer; display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .brand img.brand-logo-img { height: 30px; width: auto; max-width: 140px; object-fit: contain; border-radius: 4px; background: rgba(255,255,255,0.06); padding: 2px; }
+    .brand span { color: var(--text); font-weight: 500; font-size: 0.8rem; background: #2b2b2b; padding: 2px 8px; border-radius: 4px; }
+    nav { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+    nav button { background: none; border: none; color: var(--muted); font-size: 0.92rem; cursor: pointer; transition: color 0.2s; white-space: nowrap; }
+    nav button:hover, nav button.active { color: var(--text); font-weight: 600; }
+    .header-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+    .badge-bandwidth {
+      font-size: 0.75rem; background: rgba(70, 211, 105, 0.15); color: var(--success);
+      border: 1px solid rgba(70, 211, 105, 0.4); padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+    }
+    .profile-chip {
+      display: flex; align-items: center; gap: 8px; cursor: pointer;
+      background: var(--surface); padding: 5px 12px 5px 6px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap;
+    }
+    .avatar {
+      width: 28px; height: 28px; border-radius: 6px; display: grid; place-items: center;
+      font-weight: 700; font-size: 0.85rem; background: var(--accent); color: #fff;
+    }
+
+    /* Screens */
+    .screen { display: none; min-height: 100vh; padding-top: 72px; }
+    .screen.active { display: block; }
+
+    /* Login Screen */
+    #screen-login {
+      padding-top: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at top right, rgba(229, 9, 20, 0.22), transparent 45%),
+                  linear-gradient(180deg, rgba(0,0,0,0.65) 0%, #141414 100%);
+    }
+    #screen-login.active {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .login-brand {
+      position: fixed; top: 22px; left: 28px;
+      font-size: 1.55rem; font-weight: 800; letter-spacing: 1px; color: var(--accent);
+      display: flex; align-items: center; gap: 8px;
+    }
+    .login-brand img.brand-logo-img { height: 34px; width: auto; max-width: 160px; object-fit: contain; border-radius: 4px; background: rgba(255,255,255,0.06); padding: 2px; }
+    .login-brand span { color: var(--text); font-weight: 500; font-size: 0.8rem; background: #2b2b2b; padding: 2px 8px; border-radius: 4px; }
+    .login-card {
+      width: 100%; max-width: 440px;
+      background: rgba(20, 20, 20, 0.94);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 32px 28px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+    }
+    .login-card h1 { font-size: 1.75rem; margin-bottom: 6px; }
+    .login-card .subtitle { color: var(--muted); font-size: 0.9rem; margin-bottom: 20px; }
+    .form-group { margin-bottom: 14px; text-align: left; }
+    .form-group label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 6px; }
+    .form-input, .form-select, .form-textarea {
+      width: 100%; padding: 11px 13px; font-size: 0.95rem;
+      background: #262626; border: 1px solid #3d3d3d; border-radius: 6px; color: var(--text);
+      outline: none; transition: border-color 0.2s;
+    }
+    .form-textarea { min-height: 110px; font-family: monospace; font-size: 0.84rem; resize: vertical; }
+    .form-input:focus, .form-select:focus, .form-textarea:focus { border-color: var(--accent); }
+    .login-options {
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 0.84rem; color: var(--muted); margin: 12px 0 18px;
+    }
+    .login-options label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+    .login-options button { background: none; border: none; color: var(--muted); cursor: pointer; font-size: 0.84rem; }
+    .login-options button:hover { color: var(--text); text-decoration: underline; }
+    .btn-block { width: 100%; justify-content: center; padding: 12px 20px; font-size: 1rem; }
+
+    .google-btn {
+      width: 100%; margin-top: 10px; padding: 11px 16px; border-radius: 6px;
+      border: 1px solid #4a4a4a; background: #222; color: #fff; font-weight: 600;
+      font-size: 0.95rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .google-btn:hover { background: #2d2d2d; }
+    .auth-divider {
+      display: flex; align-items: center; gap: 10px; color: var(--muted);
+      font-size: 0.78rem; margin: 14px 0 4px; text-transform: uppercase; letter-spacing: 0.5px;
+    }
+    .auth-divider::before, .auth-divider::after { content: ""; flex: 1; height: 1px; background: #333; }
+    .portal-hint { margin-top: 14px; font-size: 0.8rem; color: var(--muted); text-align: center; }
+    .portal-hint a { color: #ff6b72; text-decoration: none; font-weight: 600; }
+    .portal-hint a:hover { text-decoration: underline; }
+    .portal-badge {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 0.72rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.8px; padding: 3px 10px; border-radius: 999px;
+      background: rgba(229, 9, 20, 0.18); color: #ff6b72; border: 1px solid rgba(229, 9, 20, 0.4);
+      margin-bottom: 12px;
+    }
+    .portal-badge.customer {
+      background: rgba(70, 211, 105, 0.15); color: var(--success); border-color: rgba(70, 211, 105, 0.4);
+    }
+
+    /* Hero Banner */
+    .hero {
+      position: relative; height: 54vh; min-height: 330px; display: flex; align-items: flex-end;
+      padding: 36px 28px; background: linear-gradient(120deg, #1b1b2f 0%, #141414 60%);
+      border-bottom: 1px solid var(--border);
+    }
+    .hero-content { max-width: 640px; z-index: 2; }
+    .hero-tag { display: inline-block; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 1px; color: var(--accent); font-weight: 700; margin-bottom: 8px; }
+    .hero h1 { font-size: 2.4rem; line-height: 1.1; margin-bottom: 12px; }
+    .hero p { color: var(--muted); font-size: 0.98rem; margin-bottom: 20px; line-height: 1.5; }
+    .btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
+    .btn {
+      padding: 10px 18px; border-radius: 6px; border: none; font-weight: 600; font-size: 0.92rem;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: transform 0.1s, background 0.2s;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-secondary { background: rgba(109, 109, 110, 0.7); color: #fff; }
+    .btn-secondary:hover { background: rgba(109, 109, 110, 0.9); }
+    .btn-danger { background: rgba(229, 9, 20, 0.2); color: #ff7b82; border: 1px solid rgba(229, 9, 20, 0.45); }
+    .btn-sm { padding: 6px 10px; font-size: 0.8rem; }
+
+    /* Content Rows */
+    .section { padding: 24px 28px 8px; }
+    .section-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+    .section h2 { font-size: 1.25rem; display: flex; align-items: center; gap: 10px; }
+    .grid, .channel-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px;
+    }
+    .card {
+      background: var(--surface); border-radius: 8px; overflow: hidden; border: 1px solid var(--border);
+      transition: transform 0.2s, border-color 0.2s; display: flex; flex-direction: column;
+    }
+    .card:hover { transform: translateY(-3px); border-color: var(--accent); }
+    .card-thumb {
+      height: 120px; background: linear-gradient(135deg, #2a2a2a, #181818) center/cover no-repeat;
+      display: flex; align-items: flex-end; justify-content: space-between; padding: 10px; position: relative; cursor: pointer;
+    }
+    .card-badge {
+      font-size: 0.7rem; font-weight: 700; padding: 2px 7px; border-radius: 4px;
+      background: rgba(0,0,0,0.78); color: #fff; border: 1px solid rgba(255,255,255,0.16);
+    }
+    .card-badge.live { background: var(--accent); border-color: var(--accent); }
+    .card-body { padding: 12px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+    .card-title { font-weight: 600; font-size: 0.98rem; cursor: pointer; }
+    .card-meta { font-size: 0.8rem; color: var(--muted); }
+    .card-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: auto; }
+
+    /* Admin-only visibility helper */
+    body.customer-portal .admin-only { display: none !important; }
+
+    /* Profiles & Package Lookup */
+    .profiles-wrap, .container, .main-content { max-width: 1040px; margin: 0 auto; padding: 36px 24px; text-align: center; }
+    .profiles-grid, .profile-grid { display: flex; justify-content: center; gap: 20px; flex-wrap: wrap; margin: 26px 0; }
+    .profile-card {
+      width: 150px; padding: 18px 12px; background: var(--surface); border-radius: 10px;
+      border: 2px solid transparent; cursor: pointer; transition: all 0.2s;
+    }
+    .profile-card:hover { border-color: var(--text); transform: translateY(-4px); }
+    .profile-card .avatar-lg {
+      width: 74px; height: 74px; border-radius: 12px; margin: 0 auto 12px;
+      display: grid; place-items: center; font-size: 1.9rem; font-weight: 700;
+    }
+    .profile-name { font-weight: 600; font-size: 1rem; }
+    .profile-role { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+
+    .package-box, .media-upload-box, .admin-panel {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 20px; text-align: left; max-width: 980px; margin: 18px auto 0;
+    }
+    .package-box h3, .admin-panel h3, .media-upload-box h3 {
+      margin-bottom: 12px; font-size: 1.08rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+    }
+    .pkg-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+    .pkg-stat { background: #141414; padding: 12px; border-radius: 8px; border: 1px solid var(--border); }
+    .pkg-stat .label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; }
+    .pkg-stat .val { font-size: 1.02rem; font-weight: 700; margin-top: 4px; }
+
+    .admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+    .user-table-wrap { overflow-x: auto; margin-top: 14px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+    th { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; background: #2b2b2b; color: var(--text); }
+    .pill.admin { background: rgba(229, 9, 20, 0.2); color: #ff6b72; border: 1px solid rgba(229, 9, 20, 0.4); }
+    .pill.active { background: rgba(70, 211, 105, 0.15); color: var(--success); border: 1px solid rgba(70, 211, 105, 0.35); }
+
+    .media-upload-box p, .admin-panel p { color: var(--muted); font-size: 0.86rem; margin-bottom: 12px; }
+    .upload-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .uploaded-list { margin-top: 14px; display: grid; gap: 8px; }
+    .uploaded-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+      background: #141414; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 0.88rem;
+    }
+    .uploaded-meta { display: flex; flex-direction: column; gap: 2px; min-width: 180px; flex: 1; }
+    .uploaded-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .logo-preview-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; }
+    .logo-preview-box {
+      width: 160px; height: 52px; border-radius: 8px; background: #141414; border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center; padding: 6px; overflow: hidden;
+    }
+    .logo-preview-box img { max-height: 100%; max-width: 100%; object-fit: contain; }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.86); z-index: 200;
+      display: none; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      width: 100%; max-width: 460px; padding: 24px; text-align: left; max-height: 92vh; overflow-y: auto;
+    }
+    .modal h3 { font-size: 1.2rem; margin-bottom: 6px; }
+    .modal p { font-size: 0.88rem; color: var(--muted); margin-bottom: 14px; }
+    .pin-input {
+      width: 100%; padding: 12px; font-size: 1.4rem; text-align: center; letter-spacing: 8px;
+      background: #141414; border: 1px solid var(--border); border-radius: 8px; color: var(--text); margin-bottom: 12px;
+    }
+    .error-msg { color: #ff5c5c; font-size: 0.85rem; min-height: 20px; margin-bottom: 10px; text-align: left; }
+    .ok-msg { color: var(--success); font-size: 0.85rem; min-height: 20px; margin-bottom: 10px; text-align: left; }
+
+    /* Video Player Modal */
+    .player-modal {
+      width: 100%; max-width: 1060px; background: #000; border: 1px solid var(--border);
+      border-radius: 12px; overflow: hidden; display: flex; flex-direction: column;
+    }
+    .player-header {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+      padding: 12px 16px; background: #181818; border-bottom: 1px solid var(--border);
+    }
+    .player-status-bar {
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+      padding: 10px 16px; background: #121212; border-bottom: 1px solid var(--border); font-size: 0.82rem;
+    }
+    .telemetry-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-family: monospace; }
+    .chip { background: #1f1f1f; border: 1px solid #333; padding: 3px 8px; border-radius: 6px; color: #ddd; }
+    .chip.state-playing { color: var(--success); border-color: rgba(70,211,105,0.45); }
+    .chip.state-buffering { color: var(--warn); border-color: rgba(245,166,35,0.5); }
+    .chip.state-paused { color: #b3b3b3; }
+    .chip.state-ended { color: #ff6b72; }
+    .chip.state-ready { color: #7cc4ff; border-color: rgba(124,196,255,0.45); }
+    .buffer-bar-wrap { width: 100%; height: 6px; background: #262626; overflow: hidden; }
+    .buffer-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent), var(--success)); transition: width 0.25s linear; }
+    .video-stage, .player-container { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; overflow: hidden; }
+    video { width: 100%; height: 100%; object-fit: contain; transition: object-fit 0.2s; }
+    video.aspect-16-9 { object-fit: fill; }
+    video.aspect-4-3 { width: 75%; margin: 0 auto; display: block; object-fit: fill; }
+    video.aspect-zoom { object-fit: cover; }
+
+    .player-controls {
+      display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center;
+      padding: 12px 16px; background: #181818; border-top: 1px solid var(--border); font-size: 0.85rem;
+    }
+    .control-group { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    select {
+      background: #2b2b2b; color: #fff; border: 1px solid #444; padding: 6px 10px; border-radius: 6px; font-size: 0.85rem;
+    }
+    .telemetry { color: var(--success); font-family: monospace; font-size: 0.8rem; }
+
+    /* Toast */
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: #2b2b2b; color: #fff; padding: 10px 18px; border-radius: 8px;
+      border: 1px solid var(--border); font-size: 0.9rem; z-index: 300; display: none;
+    }
+    .toast.show { display: block; }
+
+    /* Responsive Mobile & Tablet */
+    @media (max-width: 768px) {
+      header { padding: 10px 14px; gap: 8px; }
+      nav {
+        order: 3; width: 100%; flex-wrap: nowrap; overflow-x: auto;
+        gap: 12px; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.08);
+        scrollbar-width: none;
+      }
+      nav::-webkit-scrollbar { display: none; }
+      .screen { padding-top: 98px; }
+      .container, .main-content { width: 100%; max-width: 100%; padding: 12px; }
+      .grid, .profile-grid, .channel-grid, .profiles-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+      .profile-card { width: 100%; }
+      button, input, select { min-height: 44px; font-size: 16px; }
+      .hero h1 { font-size: 1.8rem; }
+      .badge-bandwidth { display: none; }
+      .login-card { padding: 26px 20px; }
+    }
+
+    @media (max-width: 480px) {
+      .grid, .profile-grid, .channel-grid, .profiles-grid { grid-template-columns: 1fr; }
+      .player-container, video { width: 100%; aspect-ratio: 16 / 9; }
+    }
+
+    /* Android TV / 10-foot DPAD & Overscan Support */
+    @media (min-width: 1280px) and (pointer: coarse), (min-width: 1920px) {
+      body { padding: 24px 40px; }
+      button:focus-visible, .card:focus-visible, .profile-card:focus-visible, select:focus-visible, input:focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 3px;
+      }
+    }
+  </style>
+</head>
+<body class="customer-portal">
+
+  <header id="appHeader" class="hidden">
+    <div class="brand" id="headerBrand" onclick="showScreen('home')">PLAYPLAX <span>v17</span></div>
+    <nav id="mainNav">
+      <button class="active" data-screen="home" onclick="showScreen('home')">Home</button>
+      <button data-screen="live" onclick="showScreen('live')">Live TV</button>
+      <button data-screen="movies" onclick="showScreen('movies')">Movies</button>
+      <button data-screen="profiles" onclick="showScreen('profiles')">Profiles &amp; Plan</button>
+      <button id="navAdminBtn" class="admin-only" data-screen="admin" onclick="showScreen('admin')" style="display:none;">Admin Users</button>
+    </nav>
+    <div class="header-actions">
+      <div class="badge-bandwidth" title="ABR window locked between 0.64 Mbps and 1.0 Mbps">ABR: 0.64–1.0 Mbps</div>
+      <div class="profile-chip" onclick="handleProfileChipClick()">
+        <div class="avatar" id="headerAvatar">A</div>
+        <span id="headerProfileName">Admin</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- LOGIN SCREEN -->
+  <section id="screen-login" class="screen active">
+    <div class="login-brand" id="loginBrand">PLAYPLAX <span>v17</span></div>
+    <div class="login-card">
+      <div class="portal-badge customer" id="portalBadge">Customer Portal</div>
+      <h1 id="loginHeading">Customer Sign In</h1>
+      <p class="subtitle" id="loginSubtitle">Sign in with Gmail/email or continue with Google OAuth.</p>
+
+      <form id="loginForm" onsubmit="handleLogin(event)">
+        <div class="form-group" id="adminUsernameGroup" style="display:none;">
+          <label for="loginUsername">Admin Username</label>
+          <input
+            type="text"
+            id="loginUsername"
+            class="form-input"
+            placeholder="e.g. admin_user"
+            autocomplete="username"
+            pattern="[A-Za-z0-9_]{3,32}"
+            title="3–32 characters: letters, numbers, or underscore"
+          />
+        </div>
+        <div class="form-group" id="customerEmailGroup">
+          <label for="loginEmail">Gmail / Email</label>
+          <input
+            type="email"
+            id="loginEmail"
+            class="form-input"
+            placeholder="name@gmail.com"
+            required
+            autocomplete="email"
+          />
+        </div>
+        <div class="form-group">
+          <label for="loginPassword">Password</label>
+          <input type="password" id="loginPassword" class="form-input" placeholder="••••••••" required autocomplete="current-password" />
+        </div>
+        <div class="login-options">
+          <label><input type="checkbox" id="rememberMe" checked /> Remember me</label>
+          <button type="button" id="resetPassBtn" onclick="showPasswordResetNotice()">Reset password?</button>
+        </div>
+        <div class="error-msg" id="loginError"></div>
+        <button type="submit" id="loginSubmitBtn" class="btn btn-primary btn-block">Sign In</button>
+      </form>
+
+      <div id="customerOAuthSection">
+        <div class="auth-divider">or</div>
+        <button type="button" id="googleSignInBtn" class="google-btn" onclick="handleGoogleSignIn()">Continue with Google</button>
+      </div>
+
+      <div class="portal-hint" id="portalSwitchHint"></div>
+    </div>
+  </section>
+
+  <!-- HOME SCREEN -->
+  <section id="screen-home" class="screen">
+    <div class="hero" id="heroBanner">
+      <div class="hero-content">
+        <div class="hero-tag" id="heroTag">Featured • Smooth Low-Bandwidth Stream</div>
+        <h1 id="heroTitle">Ocean Horizon</h1>
+        <p id="heroDesc">Tuned for crisp playback on 0.64 Mbps to 1.0 Mbps connections with smart 15s–50s buffering and zero-stall adaptive bitrate switching.</p>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="playFeatured()">▶ Play Now</button>
+          <button class="btn btn-secondary" onclick="showScreen('profiles')">Switch Profile / Plan</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head">
+        <h2 id="homeLiveHeading">Live TV Channels</h2>
+        <button type="button" class="btn btn-secondary btn-sm admin-only" onclick="openChannelModal()">+ Add Live Channel / M3U</button>
+      </div>
+      <div class="grid channel-grid" id="homeLiveGrid"></div>
+    </div>
+
+    <div class="section" style="padding-bottom: 48px;">
+      <div class="section-head">
+        <h2 id="homeVodHeading">Movies &amp; Series</h2>
+        <button type="button" class="btn btn-secondary btn-sm admin-only" onclick="showScreen('profiles')">Manage Uploads</button>
+      </div>
+      <div class="grid" id="homeVodGrid"></div>
+    </div>
+  </section>
+
+  <!-- LIVE TV SCREEN -->
+  <section id="screen-live" class="screen">
+    <div class="section" style="padding-bottom: 48px;">
+      <div class="section-head">
+        <h2 id="liveHeading">All Live TV Channels</h2>
+        <div class="btn-row admin-only">
+          <button type="button" class="btn btn-primary btn-sm" onclick="openChannelModal()">+ Add Channel</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('m3uFileInput').click()">⬆ Import M3U/M3U8</button>
+          <input type="file" id="m3uFileInput" accept=".m3u,.m3u8,text/plain" style="display:none;" onchange="handleM3uFileUpload(event)" />
+        </div>
+      </div>
+      <div class="grid channel-grid" id="allLiveGrid"></div>
+    </div>
+  </section>
+
+  <!-- MOVIES SCREEN -->
+  <section id="screen-movies" class="screen">
+    <div class="section" style="padding-bottom: 48px;">
+      <h2 id="moviesHeading">Movies &amp; VOD Library</h2>
+      <div class="grid" id="allMoviesGrid"></div>
+    </div>
+  </section>
+
+  <!-- PROFILES & PACKAGE SCREEN -->
+  <section id="screen-profiles" class="screen">
+    <div class="profiles-wrap container main-content">
+      <h1>Who's watching?</h1>
+      <p style="color: var(--muted); margin-top: 8px;">Select a profile. Protected profiles and exiting Kids Mode require your PIN.</p>
+
+      <div class="profiles-grid profile-grid" id="profilesGrid"></div>
+
+      <div class="package-box">
+        <h3>
+          <span>Active Package Details</span>
+          <span class="badge-bandwidth" id="pkgStatus">Active</span>
+        </h3>
+        <div class="pkg-grid" id="packageDetails"></div>
+      </div>
+
+      <!-- Brand Logo Customization (Admin Only) -->
+      <div class="media-upload-box admin-only" id="brandLogoSection">
+        <h3>
+          <span>Brand Logo Customization</span>
+          <span class="pill">localStorage</span>
+        </h3>
+        <p>Upload a custom logo image or paste a logo URL. Updates both the login screen and header immediately.</p>
+        <div class="logo-preview-row">
+          <div class="logo-preview-box" id="logoPreviewBox">
+            <span style="font-weight:800;color:var(--accent);">PLAYPLAX</span>
+          </div>
+          <div class="upload-actions" style="flex:1;">
+            <input type="file" id="logoFileInput" accept="image/*" style="display:none;" onchange="handleLogoUpload(event)" />
+            <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('logoFileInput').click()">Upload Logo</button>
+            <input type="url" id="logoUrlInput" class="form-input" style="max-width:300px;" placeholder="https://example.com/logo.png" onchange="handleLogoUrlChange(this.value)" />
+            <button type="button" class="btn btn-danger btn-sm" onclick="resetBrandLogo()">Reset Default</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- M3U / M3U8 Playlist Importer (Admin Only) -->
+      <div class="media-upload-box admin-only" id="m3uPlaylistSection">
+        <h3>
+          <span>Live TV M3U / M3U8 Playlist Importer</span>
+          <span class="pill active" id="channelCountPill">0 Channels</span>
+        </h3>
+        <p>Import <code>.m3u</code> or <code>.m3u8</code> files, paste playlist text, or add individual channels with Edit/Delete controls.</p>
+        <div class="form-group">
+          <textarea id="m3uPasteInput" class="form-textarea" placeholder='#EXTM3U&#10;#EXTINF:-1 tvg-name="News 24" group-title="News",News 24&#10;https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8'></textarea>
+        </div>
+        <div class="upload-actions">
+          <button type="button" class="btn btn-primary btn-sm" onclick="importM3uFromTextarea()">Parse &amp; Import Playlist</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('m3uFileInput').click()">Upload .m3u / .m3u8</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="openChannelModal()">+ Add Manual Channel</button>
+        </div>
+      </div>
+
+      <!-- Media Upload & LocalStorage Reorder (Admin Only) -->
+      <div class="media-upload-box admin-only" id="mediaUploadSection">
+        <h3>
+          <span>Media Upload &amp; Queue Order</span>
+          <span class="pill">localStorage</span>
+        </h3>
+        <p>Load local video or HLS/MP4 media files, reorder them with Move Up / Move Down, or promote them to Featured Hero / Live TV / Movies.</p>
+        <div class="upload-actions">
+          <input type="file" id="mediaUploadInput" accept="video/*,.m3u8,.m3u" multiple style="display:none;" onchange="handleMediaUpload(event)" />
+          <button type="button" class="btn btn-primary" onclick="document.getElementById('mediaUploadInput').click()">⬆ Upload Media</button>
+        </div>
+        <div class="uploaded-list" id="uploadedMediaList"></div>
+      </div>
+
+      <div style="margin-top: 28px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+        <button class="btn btn-secondary" onclick="openChangePasswordModal()">Change Password</button>
+        <button class="btn btn-secondary" onclick="handleLogout()">Sign Out</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ADMIN USER MANAGEMENT SCREEN -->
+  <section id="screen-admin" class="screen admin-only">
+    <div class="profiles-wrap container main-content">
+      <h1>Admin Account &amp; Password Console</h1>
+      <p style="color: var(--muted); margin-top: 8px;">Create username/password accounts and perform direct resets. Syncs Firestore reservation + localStorage fallback.</p>
+
+      <div class="admin-panel">
+        <h3>
+          <span>Create Admin / Package User</span>
+          <span class="pill admin" id="adminRoleBadge">route: #admin</span>
+        </h3>
+        <p>Reserves <code>usernames/{username}</code> and writes <code>users/{uid}</code> (plus localStorage directory cache for offline/local testing).</p>
+        <form id="createUserForm" onsubmit="handleCreateUser(event)">
+          <div class="admin-grid">
+            <div class="form-group">
+              <label for="newUsername">Username (lowercase, a-z, 0-9, _)</label>
+              <input type="text" id="newUsername" class="form-input" placeholder="e.g. operator_01" required />
+            </div>
+            <div class="form-group">
+              <label for="newDisplayName">Display Name</label>
+              <input type="text" id="newDisplayName" class="form-input" placeholder="e.g. Operations Lead" required />
+            </div>
+            <div class="form-group">
+              <label for="newPassword">Initial Password</label>
+              <input type="password" id="newPassword" class="form-input" minlength="8" placeholder="Min 8 chars" required />
+            </div>
+            <div class="form-group">
+              <label for="newRole">Role</label>
+              <select id="newRole" class="form-select">
+                <option value="user">user</option>
+                <option value="admin">admin</option>
+                <option value="super_admin">super_admin</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="newPackageId">Package ID</label>
+              <input type="text" id="newPackageId" class="form-input" value="pkg_family_hd" required />
+            </div>
+          </div>
+          <div class="error-msg" id="adminError"></div>
+          <div class="ok-msg" id="adminSuccess"></div>
+          <button type="submit" class="btn btn-primary">Create Account</button>
+        </form>
+      </div>
+
+      <div class="admin-panel">
+        <h3><span>Directory &amp; Direct Password Reset</span></h3>
+        <div class="user-table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Username</th>
+                <th>Display Name</th>
+                <th>Role</th>
+                <th>Package ID</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="adminUsersTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CHANNEL CREATE / EDIT MODAL -->
+  <div class="modal-backdrop" id="channelModal">
+    <div class="modal">
+      <h3 id="channelModalTitle">Add Live TV Channel</h3>
+      <p>Configure channel metadata, stream URL (.m3u8 / .mp4), group, and optional logo.</p>
+      <form onsubmit="saveChannelModal(event)">
+        <input type="hidden" id="editChannelId" />
+        <div class="form-group">
+          <label for="channelTitleInput">Channel Title</label>
+          <input type="text" id="channelTitleInput" class="form-input" required placeholder="e.g. Global News HD" />
+        </div>
+        <div class="form-group">
+          <label for="channelCategoryInput">Group / Category</label>
+          <input type="text" id="channelCategoryInput" class="form-input" value="Live TV" placeholder="e.g. News, Sports" />
+        </div>
+        <div class="form-group">
+          <label for="channelUrlInput">Stream URL (.m3u8 / .mp4)</label>
+          <input type="url" id="channelUrlInput" class="form-input" required placeholder="https://.../playlist.m3u8" />
+        </div>
+        <div class="form-group">
+          <label for="channelLogoInput">Logo URL (optional)</label>
+          <input type="url" id="channelLogoInput" class="form-input" placeholder="https://.../logo.png" />
+        </div>
+        <div class="form-group">
+          <label><input type="checkbox" id="channelKidsSafeInput" /> Kids Safe</label>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-secondary" onclick="closeChannelModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Channel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CHANGE PASSWORD MODAL -->
+  <div class="modal-backdrop" id="changePasswordModal">
+    <div class="modal">
+      <h3>Change Password</h3>
+      <p>Update your account password directly without email verification.</p>
+      <form onsubmit="handleChangePassword(event)">
+        <div class="form-group">
+          <label for="currentPassInput">Current Password</label>
+          <input type="password" id="currentPassInput" class="form-input" required autocomplete="current-password" />
+        </div>
+        <div class="form-group">
+          <label for="newPassInput">New Password (min 8 chars)</label>
+          <input type="password" id="newPassInput" class="form-input" minlength="8" required autocomplete="new-password" />
+        </div>
+        <div class="error-msg" id="changePassError"></div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-secondary" onclick="closeChangePasswordModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Update Password</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- PIN VERIFICATION MODAL -->
+  <div class="modal-backdrop" id="pinModal">
+    <div class="modal">
+      <h3 id="pinTitle">Enter Profile PIN</h3>
+      <p id="pinSubtitle">Enter your 4-digit PIN (default PIN: 1234).</p>
+      <input type="password" id="pinInput" class="pin-input" maxlength="6" inputmode="numeric" placeholder="••••" />
+      <div class="error-msg" id="pinError"></div>
+      <div class="btn-row" style="justify-content: center;">
+        <button class="btn btn-secondary" onclick="closePinModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="submitPin()">Verify PIN</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIDEO PLAYER MODAL -->
+  <div class="modal-backdrop" id="playerModal">
+    <div class="player-modal">
+      <div class="player-header">
+        <div>
+          <strong id="playerTitle">Now Playing</strong>
+          <span id="playerBadge" class="card-badge live" style="margin-left: 8px;">LIVE</span>
+        </div>
+        <button class="btn btn-secondary btn-sm" onclick="closePlayer()">✕ Close</button>
+      </div>
+
+      <div class="player-status-bar">
+        <div class="telemetry-chips">
+          <span class="chip state-ready" id="playerStateChip">READY</span>
+          <span class="chip" id="playerTimerChip">00:00 / 00:00</span>
+          <span class="chip" id="playerBufferChip">Buffer: 0.0s</span>
+          <span class="chip" id="playerStallChip">Stalls: 0</span>
+          <span class="chip" id="playerLiveElapsedChip" style="display:none;">Live: 00:00:00</span>
+          <span class="chip" id="playerClockChip">--:--:--</span>
+        </div>
+        <div class="telemetry" id="playerTelemetry">Bitrate Cap: 640–1000 kbps • Buffer: Ready</div>
+      </div>
+      <div class="buffer-bar-wrap">
+        <div class="buffer-bar-fill" id="playerBufferBar"></div>
+      </div>
+
+      <div class="video-stage player-container" id="videoStage">
+        <video id="videoEl" controls playsinline></video>
+      </div>
+
+      <div class="player-controls">
+        <div class="control-group">
+          <label for="aspectSelect">Aspect Ratio:</label>
+          <select id="aspectSelect" onchange="changeAspectRatio(this.value)">
+            <option value="fit">Auto / Fit</option>
+            <option value="16-9">16:9 Stretch</option>
+            <option value="4-3">4:3 Classic</option>
+            <option value="zoom">Fill / Zoom</option>
+          </select>
+          <button class="btn btn-secondary btn-sm" onclick="toggleFullscreenLandscape()">⛶ Fullscreen</button>
+        </div>
+        <div class="telemetry" id="playerTelemetryFooter">Target Buffer: 15–50s</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+    import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-analytics.js";
+    import {
+      getAuth,
+      onAuthStateChanged,
+      signInWithEmailAndPassword,
+      signInWithPopup,
+      GoogleAuthProvider,
+      sendPasswordResetEmail,
+      updatePassword,
+      reauthenticateWithCredential,
+      EmailAuthProvider,
+      signOut,
+      setPersistence,
+      browserLocalPersistence,
+      browserSessionPersistence
+    } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      getDoc,
+      setDoc,
+      updateDoc,
+      collection,
+      getDocs,
+      onSnapshot,
+      runTransaction,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCusaJcKnYj8grweUVqkHxD4FzSy37ciE4",
+      authDomain: "playplax-3ea28.firebaseapp.com",
+      projectId: "playplax-3ea28",
+      storageBucket: "playplax-3ea28.firebasestorage.app",
+      messagingSenderId: "669557086590",
+      appId: "1:669557086590:web:5723917d9e2b65c107fb2f",
+      measurementId: "G-20KJG1QJQP"
+    };
+
+    const INTERNAL_AUTH_DOMAIN = "playplax.internal";
+    const STORAGE_KEYS = {
+      logo: "playplax_v17_logo",
+      liveChannels: "playplax_v17_live_channels",
+      vodItems: "playplax_v17_vod_items",
+      uploads: "playplax_v17_uploads",
+      adminUsers: "playplax_v17_admin_users"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    try { getAnalytics(app); } catch (_) {}
+
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const googleProvider = new GoogleAuthProvider();
+
+    const STREAM_CONFIG = {
+      minVideoBitrate: 640_000,
+      maxVideoBitrate: 1_000_000,
+      liveMinBufferMs: 15_000,
+      vodMinBufferMs: 30_000,
+      maxBufferMs: 50_000,
+      bandwidthSafetyFactor: 0.7
+    };
+
+    const DEFAULT_PROFILES = [
+      { id: "admin", name: "Admin", role: "Account Owner", color: "#e50914", isKids: false, pinRequired: true, pin: "1234" },
+      { id: "family", name: "Family", role: "Standard Profile", color: "#2d6a4f", isKids: false, pinRequired: false, pin: "" },
+      { id: "kids", name: "Kids Mode", role: "Kid-Safe Catalog", color: "#00b4d8", isKids: true, pinRequired: false, pin: "" }
+    ];
+
+    let activePackage = {
+      name: "Playplax Family HD",
+      packageId: "pkg_family_hd",
+      price: "$9.99 / mo",
+      validity: "Expires Dec 31, 2026",
+      deviceLimit: "4 Devices",
+      entitlements: "Live TV + Movies",
+      status: "Active"
+    };
+
+    const DEFAULT_LIVE = [
+      { id: "live-1", title: "Playplax News 24", category: "News", rating: "PG", kidsSafe: false, isLive: true, logo: "", url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" },
+      { id: "live-2", title: "Kids Cartoon Live", category: "Animation", rating: "G", kidsSafe: true, isLive: true, logo: "", url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" },
+      { id: "live-3", title: "Sports Action TV", category: "Sports", rating: "PG-13", kidsSafe: false, isLive: true, logo: "", url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" },
+      { id: "live-4", title: "Discovery Junior", category: "Education", rating: "G", kidsSafe: true, isLive: true, logo: "", url: "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" }
+    ];
+
+    const DEFAULT_VOD = [
+      { id: "vod-1", title: "Ocean Horizon", category: "Documentary", rating: "PG", kidsSafe: true, isLive: false, logo: "", url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4" },
+      { id: "vod-2", title: "Nightfall Protocol", category: "Action", rating: "R", kidsSafe: false, isLive: false, logo: "", url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4" },
+      { id: "vod-3", title: "Little Explorers", category: "Animation", rating: "G", kidsSafe: true, isLive: false, logo: "", url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4" },
+      { id: "vod-4", title: "Midnight Signal", category: "Thriller", rating: "PG-13", kidsSafe: false, isLive: false, logo: "", url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4" }
+    ];
+
+    function loadJson(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (_) {
+        return fallback;
+      }
+    }
+
+    function saveJson(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (_) {
+        showToast("localStorage quota reached; keeping session data in memory.");
+      }
+    }
+
+    const CATALOG = {
+      live: loadJson(STORAGE_KEYS.liveChannels, DEFAULT_LIVE),
+      vod: loadJson(STORAGE_KEYS.vodItems, DEFAULT_VOD)
+    };
+
+    let profiles = [...DEFAULT_PROFILES];
+    let currentProfile = JSON.parse(localStorage.getItem("playplax_profile")) || profiles[0];
+    let currentUserRole = "user";
+    let isSuperAdmin = false;
+    let uploadedMedia = loadJson(STORAGE_KEYS.uploads, []);
+    let adminDirectory = loadJson(STORAGE_KEYS.adminUsers, []);
+    let pendingAction = null;
+    let hlsInstance = null;
+    let unsubscribeUserDoc = null;
+    let hasRedirectedOnLogin = false;
+    let authPortalMode = "customer";
+    let telemetryTimer = null;
+    let liveSessionStartMs = null;
+    let stallCount = 0;
+    let expectedPinValue = "1234";
+
+    function isAdminHash() {
+      return (window.location.hash || "").toLowerCase() === "#admin";
+    }
+
+    function normalizeUsername(raw) {
+      return String(raw || "").trim().toLowerCase().replace(/[^a-z0-9_]/g, "");
+    }
+
+    function usernameToInternalEmail(username) {
+      return `${normalizeUsername(username)}@${INTERNAL_AUTH_DOMAIN}`;
+    }
+
+    function applyBrandLogo() {
+      const logo = localStorage.getItem(STORAGE_KEYS.logo) || "";
+      const renderBrandHtml = (logoSrc) => {
+        if (logoSrc) {
+          return `<img class="brand-logo-img" src="${logoSrc}" alt="Playplax Logo" onerror="this.style.display='none'" /><span>v17</span>`;
+        }
+        return `PLAYPLAX <span>v17</span>`;
+      };
+      document.getElementById("headerBrand").innerHTML = renderBrandHtml(logo);
+      document.getElementById("loginBrand").innerHTML = renderBrandHtml(logo);
+
+      const previewBox = document.getElementById("logoPreviewBox");
+      if (logo) {
+        previewBox.innerHTML = `<img src="${logo}" alt="Logo Preview" />`;
+      } else {
+        previewBox.innerHTML = `<span style="font-weight:800;color:var(--accent);">PLAYPLAX</span>`;
+      }
+      document.getElementById("logoUrlInput").value = logo.startsWith("data:") ? "" : logo;
+    }
+
+    function handleLogoUpload(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = String(reader.result || "");
+        localStorage.setItem(STORAGE_KEYS.logo, dataUrl);
+        applyBrandLogo();
+        showToast("Brand logo uploaded & saved.");
+      };
+      reader.readAsDataURL(file);
+      event.target.value = "";
+    }
+
+    function handleLogoUrlChange(url) {
+      const trimmed = String(url || "").trim();
+      if (!trimmed) return;
+      localStorage.setItem(STORAGE_KEYS.logo, trimmed);
+      applyBrandLogo();
+      showToast("Brand logo URL saved.");
+    }
+
+    function resetBrandLogo() {
+      localStorage.removeItem(STORAGE_KEYS.logo);
+      applyBrandLogo();
+      showToast("Brand logo reset to default.");
+    }
+
+    function syncHashRoute() {
+      const inAdmin = isAdminHash();
+      document.body.classList.toggle("customer-portal", !inAdmin);
+      if (inAdmin) {
+        setAuthPortal("admin");
+        if (auth.currentUser && (currentUserRole === "admin" || currentUserRole === "super_admin")) {
+          switchScreenInternal("admin");
+        }
+      } else {
+        setAuthPortal("customer");
+        if (document.getElementById("screen-admin").classList.contains("active")) {
+          switchScreenInternal("home");
+        }
+      }
+      refreshAdminVisibility();
+      renderCatalogs();
+    }
+
+    function init() {
+      applyBrandLogo();
+      applyProfileUI();
+      renderCatalogs();
+      renderProfiles();
+      renderPackage();
+      renderUploadedMedia();
+      renderAdminUsersTable();
+      syncHashRoute();
+
+      window.addEventListener("hashchange", syncHashRoute);
+
+      const savedAspect = localStorage.getItem("playplax_aspect") || "fit";
+      document.getElementById("aspectSelect").value = savedAspect;
+      changeAspectRatio(savedAspect);
+
+      window.addEventListener("scroll", () => {
+        document.getElementById("appHeader").classList.toggle("scrolled", window.scrollY > 20);
+      });
+
+      onAuthStateChanged(auth, async (user) => {
+        if (unsubscribeUserDoc) {
+          unsubscribeUserDoc();
+          unsubscribeUserDoc = null;
+        }
+        if (user) {
+          const tokenResult = await user.getIdTokenResult().catch(() => null);
+          const claimRole = tokenResult?.claims?.role;
+          currentUserRole = claimRole || "user";
+          isSuperAdmin = claimRole === "super_admin";
+
+          document.getElementById("appHeader").classList.remove("hidden");
+          await syncUserFirestore(user.uid);
+          refreshAdminVisibility();
+          if (!hasRedirectedOnLogin) {
+            hasRedirectedOnLogin = true;
+            if (isAdminHash() && (currentUserRole === "admin" || currentUserRole === "super_admin")) {
+              switchScreenInternal("admin");
+            } else {
+              switchScreenInternal("profiles");
+            }
+          }
+        } else {
+          hasRedirectedOnLogin = false;
+          currentUserRole = "user";
+          isSuperAdmin = false;
+          profiles = [...DEFAULT_PROFILES];
+          currentProfile = profiles[0];
+          applyProfileUI();
+          renderProfiles();
+          refreshAdminVisibility();
+          document.getElementById("appHeader").classList.add("hidden");
+          switchScreenInternal("login");
+        }
+      });
+    }
+
+    function refreshAdminVisibility() {
+      const canManage = isAdminHash() && (currentUserRole === "admin" || currentUserRole === "super_admin");
+      document.getElementById("navAdminBtn").style.display = canManage ? "inline-block" : "none";
+      if (canManage) loadAdminDirectory();
+    }
+
+    async function syncUserFirestore(uid) {
+      const userRef = doc(db, "users", uid);
+      try {
+        const snap = await getDoc(userRef);
+        if (snap.exists()) applyUserDocData(snap.data());
+      } catch (err) {
+        console.warn("Firestore initial read error:", err.code || err.message);
+      }
+      unsubscribeUserDoc = onSnapshot(userRef, (snap) => {
+        if (snap.exists()) applyUserDocData(snap.data());
+      }, (err) => {
+        console.warn("Firestore listener error:", err.code || err.message);
+      });
+    }
+
+    function applyUserDocData(data) {
+      if (data.role) {
+        currentUserRole = data.role;
+        isSuperAdmin = data.role === "super_admin";
+        refreshAdminVisibility();
+      }
+      if (data.packageId) activePackage.packageId = data.packageId;
+      if (data.package) {
+        activePackage = { ...activePackage, ...data.package };
+      }
+      renderPackage();
+
+      if (Array.isArray(data.profiles) && data.profiles.length > 0) {
+        profiles = data.profiles.map((p, idx) => ({
+          id: p.id || `p-${idx}`,
+          name: p.name || "Profile",
+          role: p.role || (p.isKids ? "Kid-Safe Catalog" : "Standard Profile"),
+          color: p.color || (p.isKids ? "#00b4d8" : "#e50914"),
+          isKids: Boolean(p.isKids),
+          pinRequired: Boolean(p.pinRequired),
+          pin: p.pin ? String(p.pin) : ""
+        }));
+        currentProfile = profiles.find(p => p.id === currentProfile.id) || profiles[0];
+        localStorage.setItem("playplax_profile", JSON.stringify(currentProfile));
+        applyProfileUI();
+        renderProfiles();
+      }
+    }
+
+    function mapAuthError(err) {
+      switch (err?.code) {
+        case "auth/invalid-credential":
+        case "auth/wrong-password":
+        case "auth/user-not-found":
+          return "Invalid username or password.";
+        case "auth/user-disabled":
+          return "This account has been disabled.";
+        case "auth/too-many-requests":
+          return "Too many attempts. Please wait and try again.";
+        case "auth/network-request-failed":
+          return "Network error. Check your connection.";
+        default:
+          return "Sign-in failed. Please try again.";
+      }
+    }
+
+    async function resolveInternalEmail(username) {
+      const clean = normalizeUsername(username);
+      if (!clean || clean.length < 3) return null;
+      try {
+        const resSnap = await getDoc(doc(db, "usernames", clean));
+        if (resSnap.exists() && resSnap.data()?.authEmail) return resSnap.data().authEmail;
+      } catch (_) {}
+      return usernameToInternalEmail(clean);
+    }
+
+    function setAuthPortal(mode) {
+      authPortalMode = mode === "admin" ? "admin" : "customer";
+      const isCustomer = authPortalMode === "customer";
+      const badge = document.getElementById("portalBadge");
+      if (badge) {
+        badge.textContent = isCustomer ? "Customer Portal" : "Admin Portal (#admin)";
+        badge.className = isCustomer ? "portal-badge customer" : "portal-badge";
+      }
+      document.getElementById("loginHeading").textContent = isCustomer ? "Customer Sign In" : "Admin Sign In";
+      document.getElementById("loginSubtitle").textContent = isCustomer
+        ? "Sign in with Gmail/email or continue with Google OAuth."
+        : "Username & password only. No Gmail or Google OAuth.";
+      document.getElementById("adminUsernameGroup").style.display = isCustomer ? "none" : "block";
+      document.getElementById("customerEmailGroup").style.display = isCustomer ? "block" : "none";
+      document.getElementById("customerOAuthSection").style.display = isCustomer ? "block" : "none";
+      document.getElementById("loginUsername").required = !isCustomer;
+      document.getElementById("loginEmail").required = isCustomer;
+      document.getElementById("portalSwitchHint").innerHTML = isCustomer
+        ? ""
+        : `Return to <a href="#customer" onclick="setAuthPortal('customer')">Customer Portal</a>`;
+      document.getElementById("loginError").textContent = "";
+    }
+
+    async function handleGoogleSignIn() {
+      const errorEl = document.getElementById("loginError");
+      const btn = document.getElementById("googleSignInBtn");
+      errorEl.textContent = "";
+      btn.disabled = true;
+      try {
+        await setPersistence(auth, document.getElementById("rememberMe").checked ? browserLocalPersistence : browserSessionPersistence);
+        const cred = await signInWithPopup(auth, googleProvider);
+        await setDoc(doc(db, "users", cred.user.uid), {
+          email: cred.user.email || "",
+          displayName: cred.user.displayName || "Customer",
+          role: "customer",
+          authMode: "google_oauth",
+          updatedAt: serverTimestamp()
+        }, { merge: true });
+        showToast("Signed in with Google");
+      } catch (err) {
+        errorEl.textContent = mapAuthError(err);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function handleLogin(event) {
+      event.preventDefault();
+      const password = document.getElementById("loginPassword").value;
+      const remember = document.getElementById("rememberMe").checked;
+      const errorEl = document.getElementById("loginError");
+      const btn = document.getElementById("loginSubmitBtn");
+      errorEl.textContent = "";
+
+      if (authPortalMode === "customer") {
+        const email = document.getElementById("loginEmail").value.trim().toLowerCase();
+        if (!email) {
+          errorEl.textContent = "Please enter your Gmail or email address.";
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = "Signing In...";
+        try {
+          await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
+          const cred = await signInWithEmailAndPassword(auth, email, password);
+          await setDoc(doc(db, "users", cred.user.uid), {
+            email,
+            role: "customer",
+            authMode: "email_password",
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+          window.location.hash = "#customer";
+          showToast(`Signed in as ${email}`);
+        } catch (err) {
+          errorEl.textContent = mapAuthError(err);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Sign In";
+        }
+        return;
+      }
+
+      const rawUsername = document.getElementById("loginUsername").value;
+      const username = normalizeUsername(rawUsername);
+      if (!username || username !== rawUsername.trim().toLowerCase()) {
+        errorEl.textContent = "Username must be 3–32 characters (letters, numbers, underscore).";
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Signing In...";
+      try {
+        const syntheticEmail = await resolveInternalEmail(username);
+        await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence);
+        await signInWithEmailAndPassword(auth, syntheticEmail, password);
+        window.location.hash = "#admin";
+        showToast(`Signed in as @${username}`);
+      } catch (err) {
+        errorEl.textContent = mapAuthError(err);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Sign In";
+      }
+    }
+
+    async function showPasswordResetNotice() {
+      const errorEl = document.getElementById("loginError");
+      if (authPortalMode === "customer") {
+        const email = document.getElementById("loginEmail").value.trim().toLowerCase();
+        if (!email) {
+          errorEl.textContent = "Enter your Gmail/email above first to send a reset link.";
+          return;
+        }
+        try {
+          await sendPasswordResetEmail(auth, email);
+          errorEl.style.color = "var(--success)";
+          errorEl.textContent = `Password reset email sent to ${email}.`;
+          setTimeout(() => { errorEl.style.color = ""; }, 4000);
+        } catch (err) {
+          errorEl.textContent = mapAuthError(err);
+        }
+        return;
+      }
+      errorEl.textContent = "Email reset is disabled for Admin. Ask a Super Admin to reset your password or change it after signing in.";
+    }
+
+    async function handleLogout() {
+      try {
+        await signOut(auth);
+        document.getElementById("loginPassword").value = "";
+        showToast("Signed out");
+      } catch (_) {
+        showToast("Could not sign out.");
+      }
+    }
+
+    function openChangePasswordModal() {
+      document.getElementById("currentPassInput").value = "";
+      document.getElementById("newPassInput").value = "";
+      document.getElementById("changePassError").textContent = "";
+      document.getElementById("changePasswordModal").classList.add("open");
+    }
+
+    function closeChangePasswordModal() {
+      document.getElementById("changePasswordModal").classList.remove("open");
+    }
+
+    async function handleChangePassword(event) {
+      event.preventDefault();
+      const user = auth.currentUser;
+      const errorEl = document.getElementById("changePassError");
+      errorEl.textContent = "";
+      if (!user || !user.email) {
+        errorEl.textContent = "No active session.";
+        return;
+      }
+      const currentPass = document.getElementById("currentPassInput").value;
+      const newPass = document.getElementById("newPassInput").value;
+      try {
+        const cred = EmailAuthProvider.credential(user.email, currentPass);
+        await reauthenticateWithCredential(user, cred);
+        await updatePassword(user, newPass);
+        closeChangePasswordModal();
+        showToast("Password updated");
+      } catch (err) {
+        errorEl.textContent = mapAuthError(err);
+      }
+    }
+
+    async function loadAdminDirectory() {
+      try {
+        const snap = await getDocs(collection(db, "users"));
+        const remoteUsers = snap.docs.map(d => ({ uid: d.id, ...d.data() }));
+        if (remoteUsers.length) {
+          adminDirectory = remoteUsers;
+          saveJson(STORAGE_KEYS.adminUsers, adminDirectory);
+        }
+      } catch (_) {
+        if (!adminDirectory.length) {
+          adminDirectory = [
+            { uid: auth.currentUser?.uid || "self", username: "admin", displayName: "Primary Admin", role: currentUserRole, packageId: activePackage.packageId, status: "active" }
+          ];
+        }
+      }
+      renderAdminUsersTable();
+    }
+
+    function renderAdminUsersTable() {
+      const tbody = document.getElementById("adminUsersTableBody");
+      if (!adminDirectory.length) {
+        tbody.innerHTML = `<tr><td colspan="6" style="color:var(--muted);">No records loaded yet.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = adminDirectory.map(u => {
+        const roleClass = (u.role === "admin" || u.role === "super_admin") ? "pill admin" : "pill";
+        const resetBtn = (isSuperAdmin || currentUserRole === "admin")
+          ? `<button type="button" class="btn btn-secondary btn-sm" onclick="triggerSuperAdminReset('${u.uid}', '${u.username || ""}')">Queue Reset</button>`
+          : `<span style="color:var(--muted);font-size:0.78rem;">Admin only</span>`;
+        return `
+          <tr>
+            <td>@${u.username || "user"}</td>
+            <td>${u.displayName || "-"}</td>
+            <td><span class="${roleClass}">${u.role || "user"}</span></td>
+            <td>${u.packageId || "-"}</td>
+            <td><span class="pill active">${u.status || "active"}</span></td>
+            <td>${resetBtn}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function handleCreateUser(event) {
+      event.preventDefault();
+      const errEl = document.getElementById("adminError");
+      const okEl = document.getElementById("adminSuccess");
+      errEl.textContent = "";
+      okEl.textContent = "";
+
+      const rawUsername = document.getElementById("newUsername").value;
+      const username = normalizeUsername(rawUsername);
+      const displayName = document.getElementById("newDisplayName").value.trim();
+      const role = document.getElementById("newRole").value;
+      const packageId = document.getElementById("newPackageId").value.trim();
+
+      if (!username || username !== rawUsername.trim().toLowerCase() || username.length < 3) {
+        errEl.textContent = "Username must be 3–32 lowercase alphanumeric/underscore characters.";
+        return;
+      }
+
+      const reservationRef = doc(db, "usernames", username);
+      const pendingUid = `pending_${username}`;
+      const syntheticEmail = usernameToInternalEmail(username);
+      const localRecord = { uid: pendingUid, username, displayName, role, packageId, status: "pending_auth_provisioning", authMode: "username_password" };
+
+      try {
+        await runTransaction(db, async (tx) => {
+          const existing = await tx.get(reservationRef);
+          if (existing.exists()) throw new Error("USERNAME_TAKEN");
+          tx.set(reservationRef, { username, uid: pendingUid, authEmail: syntheticEmail, createdAt: serverTimestamp() });
+          tx.set(doc(db, "users", pendingUid), { ...localRecord, createdAt: serverTimestamp() });
+        });
+        okEl.textContent = `Reserved @${username} in Firestore and staged users/${pendingUid}.`;
+      } catch (err) {
+        if (err.message === "USERNAME_TAKEN") {
+          errEl.textContent = `Username @${username} is already taken.`;
+          return;
+        }
+        okEl.textContent = `Saved @${username} to localStorage directory (Firestore rules/offline fallback).`;
+      }
+
+      adminDirectory = [localRecord, ...adminDirectory.filter(u => u.username !== username)];
+      saveJson(STORAGE_KEYS.adminUsers, adminDirectory);
+      document.getElementById("createUserForm").reset();
+      document.getElementById("newPackageId").value = "pkg_family_hd";
+      renderAdminUsersTable();
+    }
+
+    async function triggerSuperAdminReset(uid, username) {
+      if (!isSuperAdmin && currentUserRole !== "admin") {
+        showToast("Admin role required.");
+        return;
+      }
+      try {
+        await updateDoc(doc(db, "users", uid), {
+          passwordResetRequestedAt: serverTimestamp(),
+          requirePasswordChange: true
+        });
+      } catch (_) {}
+      adminDirectory = adminDirectory.map(u => u.uid === uid ? { ...u, status: "reset_queued" } : u);
+      saveJson(STORAGE_KEYS.adminUsers, adminDirectory);
+      renderAdminUsersTable();
+      showToast(`Reset queued for @${username || uid}`);
+    }
+
+    function showScreen(name) {
+      if (name === "admin" && (!isAdminHash() || (currentUserRole !== "admin" && currentUserRole !== "super_admin"))) {
+        showToast("Admin access required.");
+        return;
+      }
+      if (currentProfile.isKids && name === "profiles") {
+        openPinModal("Exit Kids Mode", "Enter PIN to access Profiles & Account.", () => switchScreenInternal("profiles"));
+        return;
+      }
+      switchScreenInternal(name);
+    }
+
+    function switchScreenInternal(name) {
+      document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+      document.getElementById(`screen-${name}`).classList.add("active");
+      document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b.dataset.screen === name));
+      if (name === "admin") loadAdminDirectory();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function handleProfileChipClick() {
+      if (currentProfile.isKids) {
+        openPinModal("Exit Kids Mode", "Enter PIN to switch profiles.", () => switchScreenInternal("profiles"));
+      } else {
+        switchScreenInternal("profiles");
+      }
+    }
+
+    function applyProfileUI() {
+      document.body.classList.toggle("kids-mode", currentProfile.isKids);
+      document.getElementById("headerAvatar").textContent = currentProfile.name.charAt(0).toUpperCase();
+      document.getElementById("headerAvatar").style.background = currentProfile.color;
+      document.getElementById("headerProfileName").textContent = currentProfile.name;
+
+      document.getElementById("homeLiveHeading").textContent = currentProfile.isKids ? "Kids Live Channels" : "Live TV Channels";
+      document.getElementById("homeVodHeading").textContent = currentProfile.isKids ? "Kids Movies & Shows" : "Movies & Series";
+      renderCatalogs();
+    }
+
+    function renderCatalogs() {
+      const liveItems = currentProfile.isKids ? CATALOG.live.filter(i => i.kidsSafe) : CATALOG.live;
+      const vodItems = currentProfile.isKids ? CATALOG.vod.filter(i => i.kidsSafe) : CATALOG.vod;
+
+      const countPill = document.getElementById("channelCountPill");
+      if (countPill) countPill.textContent = `${CATALOG.live.length} Channels`;
+
+      const inAdmin = isAdminHash();
+
+      const makeLiveCard = (item, idx) => {
+        const bgStyle = item.logo ? `style="background-image:linear-gradient(180deg,rgba(0,0,0,0.2),rgba(0,0,0,0.85)),url('${item.logo}')"` : "";
+        const adminBtns = inAdmin ? `
+          <button type="button" class="btn btn-secondary btn-sm" onclick="moveLiveChannel('${item.id}', -1)" title="Move Up">↑</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="moveLiveChannel('${item.id}', 1)" title="Move Down">↓</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="toggleLiveKidsSafe('${item.id}')" title="Toggle Kids Safe">${item.kidsSafe ? "Kids On" : "Kids Off"}</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="openChannelModal('${item.id}')">Edit</button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="deleteLiveChannel('${item.id}')">Delete</button>
+        ` : "";
+        return `
+          <div class="card" tabindex="0">
+            <div class="card-thumb" ${bgStyle} onclick="playCatalogItem('live', ${idx})">
+              <span class="card-badge live">LIVE</span>
+              <span class="card-badge">${item.kidsSafe ? "KIDS" : (item.rating || "TV")}</span>
+            </div>
+            <div class="card-body">
+              <div class="card-title" onclick="playCatalogItem('live', ${idx})">${item.title}</div>
+              <div class="card-meta">${item.category || "Live TV"} • 0.64–1.0 Mbps</div>
+              <div class="card-actions">
+                <button type="button" class="btn btn-primary btn-sm" onclick="playCatalogItem('live', ${idx})">▶ Play</button>
+                ${adminBtns}
+              </div>
+            </div>
+          </div>
+        `;
+      };
+
+      const makeVodCard = (item, idx) => `
+        <div class="card" tabindex="0">
+          <div class="card-thumb" onclick="playCatalogItem('vod', ${idx})">
+            <span class="card-badge">VOD</span>
+            <span class="card-badge">${item.rating || "PG"}</span>
+          </div>
+          <div class="card-body">
+            <div class="card-title" onclick="playCatalogItem('vod', ${idx})">${item.title}</div>
+            <div class="card-meta">${item.category || "Movie"} • 0.64–1.0 Mbps</div>
+            <div class="card-actions">
+              <button type="button" class="btn btn-primary btn-sm" onclick="playCatalogItem('vod', ${idx})">▶ Play</button>
+              ${inAdmin ? `<button type="button" class="btn btn-danger btn-sm" onclick="deleteVodItem('${item.id}')">Delete</button>` : ""}
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById("homeLiveGrid").innerHTML = liveItems.map(makeLiveCard).join("");
+      document.getElementById("allLiveGrid").innerHTML = liveItems.map(makeLiveCard).join("");
+      document.getElementById("homeVodGrid").innerHTML = vodItems.map(makeVodCard).join("");
+      document.getElementById("allMoviesGrid").innerHTML = vodItems.map(makeVodCard).join("");
+    }
+
+    function playCatalogItem(kind, idx) {
+      const list = kind === "live"
+        ? (currentProfile.isKids ? CATALOG.live.filter(i => i.kidsSafe) : CATALOG.live)
+        : (currentProfile.isKids ? CATALOG.vod.filter(i => i.kidsSafe) : CATALOG.vod);
+      const item = list[idx];
+      if (item) openPlayer(item);
+    }
+
+    function openChannelModal(id = "") {
+      const existing = id ? CATALOG.live.find(c => c.id === id) : null;
+      document.getElementById("channelModalTitle").textContent = existing ? "Edit Live TV Channel" : "Add Live TV Channel";
+      document.getElementById("editChannelId").value = existing ? existing.id : "";
+      document.getElementById("channelTitleInput").value = existing ? existing.title : "";
+      document.getElementById("channelCategoryInput").value = existing ? existing.category : "Live TV";
+      document.getElementById("channelUrlInput").value = existing ? existing.url : "";
+      document.getElementById("channelLogoInput").value = existing ? (existing.logo || "") : "";
+      document.getElementById("channelKidsSafeInput").checked = existing ? Boolean(existing.kidsSafe) : false;
+      document.getElementById("channelModal").classList.add("open");
+    }
+
+    function closeChannelModal() {
+      document.getElementById("channelModal").classList.remove("open");
+    }
+
+    function saveChannelModal(event) {
+      event.preventDefault();
+      const id = document.getElementById("editChannelId").value;
+      const title = document.getElementById("channelTitleInput").value.trim();
+      const category = document.getElementById("channelCategoryInput").value.trim() || "Live TV";
+      const url = document.getElementById("channelUrlInput").value.trim();
+      const logo = document.getElementById("channelLogoInput").value.trim();
+      const kidsSafe = document.getElementById("channelKidsSafeInput").checked;
+
+      if (id) {
+        CATALOG.live = CATALOG.live.map(c => c.id === id ? { ...c, title, category, url, logo, kidsSafe } : c);
+        showToast("Channel updated.");
+      } else {
+        CATALOG.live.unshift({
+          id: `live-${Date.now()}`,
+          title, category, rating: kidsSafe ? "G" : "PG", kidsSafe, isLive: true, logo, url
+        });
+        showToast("Channel added.");
+      }
+      saveJson(STORAGE_KEYS.liveChannels, CATALOG.live);
+      renderCatalogs();
+      closeChannelModal();
+    }
+
+    function deleteLiveChannel(id) {
+      CATALOG.live = CATALOG.live.filter(c => c.id !== id);
+      saveJson(STORAGE_KEYS.liveChannels, CATALOG.live);
+      renderCatalogs();
+      showToast("Channel deleted.");
+    }
+
+    function moveLiveChannel(id, delta) {
+      const idx = CATALOG.live.findIndex(c => c.id === id);
+      if (idx === -1) return;
+      const targetIdx = idx + delta;
+      if (targetIdx < 0 || targetIdx >= CATALOG.live.length) return;
+      const copy = [...CATALOG.live];
+      const [moved] = copy.splice(idx, 1);
+      copy.splice(targetIdx, 0, moved);
+      CATALOG.live = copy;
+      saveJson(STORAGE_KEYS.liveChannels, CATALOG.live);
+      renderCatalogs();
+    }
+
+    function toggleLiveKidsSafe(id) {
+      CATALOG.live = CATALOG.live.map(c => c.id === id ? { ...c, kidsSafe: !c.kidsSafe, rating: !c.kidsSafe ? "G" : "PG" } : c);
+      saveJson(STORAGE_KEYS.liveChannels, CATALOG.live);
+      renderCatalogs();
+      showToast("Updated Kids-Safe flag.");
+    }
+
+    function deleteVodItem(id) {
+      CATALOG.vod = CATALOG.vod.filter(v => v.id !== id);
+      saveJson(STORAGE_KEYS.vodItems, CATALOG.vod);
+      renderCatalogs();
+      showToast("Movie deleted.");
+    }
+
+    function parseM3uText(text) {
+      const lines = String(text || "").split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsed = [];
+      let pendingMeta = null;
+
+      for (const line of lines) {
+        if (line.startsWith("#EXTINF:")) {
+          const groupMatch = line.match(/group-title="([^"]*)"/i);
+          const logoMatch = line.match(/tvg-logo="([^"]*)"/i);
+          const nameMatch = line.match(/tvg-name="([^"]*)"/i);
+          const commaIdx = line.lastIndexOf(",");
+          const title = (commaIdx !== -1 ? line.slice(commaIdx + 1).trim() : "") || (nameMatch ? nameMatch[1] : "M3U Channel");
+          pendingMeta = {
+            title,
+            category: groupMatch ? groupMatch[1] || "M3U Live" : "M3U Live",
+            logo: logoMatch ? logoMatch[1] : ""
+          };
+        } else if (!line.startsWith("#")) {
+          parsed.push({
+            id: `m3u-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            title: pendingMeta?.title || "Stream Channel",
+            category: pendingMeta?.category || "M3U Live",
+            logo: pendingMeta?.logo || "",
+            rating: "LIVE",
+            kidsSafe: false,
+            isLive: true,
+            url: line
+          });
+          pendingMeta = null;
+        }
+      }
+      return parsed;
+    }
+
+    function importM3uFromTextarea() {
+      const raw = document.getElementById("m3uPasteInput").value;
+      const channels = parseM3uText(raw);
+      if (!channels.length) {
+        showToast("No valid stream URLs found in M3U text.");
+        return;
+      }
+      CATALOG.live = [...channels, ...CATALOG.live];
+      saveJson(STORAGE_KEYS.liveChannels, CATALOG.live);
+      renderCatalogs();
+      showToast(`Imported ${channels.length} M3U channel(s).`);
+    }
+
+    function handleM3uFileUpload(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const channels = parseM3uText(String(reader.result || ""));
+        if (!channels.length) {
+          showToast("No channels found in M3U/M3U8 file.");
+          return;
+        }
+        CATALOG.live = [...channels, ...CATALOG.live];
+        saveJson(STORAGE_KEYS.liveChannels, CATALOG.live);
+        renderCatalogs();
+        showToast(`Imported ${channels.length} channel(s) from ${file.name}.`);
+      };
+      reader.readAsText(file);
+      event.target.value = "";
+    }
+
+    function renderProfiles() {
+      document.getElementById("profilesGrid").innerHTML = profiles.map(p => `
+        <div class="profile-card" tabindex="0" onclick="selectProfile('${p.id}')">
+          <div class="avatar-lg" style="background: ${p.color};">${p.name.charAt(0)}</div>
+          <div class="profile-name">${p.name}</div>
+          <div class="profile-role">${p.role}${p.pinRequired ? " 🔒" : ""}</div>
+        </div>
+      `).join("");
+    }
+
+    function renderPackage() {
+      document.getElementById("pkgStatus").textContent = activePackage.status || "Active";
+      document.getElementById("packageDetails").innerHTML = `
+        <div class="pkg-stat"><div class="label">Plan</div><div class="val">${activePackage.name}</div></div>
+        <div class="pkg-stat"><div class="label">Package ID</div><div class="val">${activePackage.packageId}</div></div>
+        <div class="pkg-stat"><div class="label">Price</div><div class="val">${activePackage.price}</div></div>
+        <div class="pkg-stat"><div class="label">Validity</div><div class="val">${activePackage.validity}</div></div>
+        <div class="pkg-stat"><div class="label">Devices</div><div class="val">${activePackage.deviceLimit}</div></div>
+        <div class="pkg-stat"><div class="label">Access</div><div class="val">${activePackage.entitlements}</div></div>
+      `;
+    }
+
+    function handleMediaUpload(event) {
+      const files = Array.from(event.target.files || []);
+      if (!files.length) return;
+      files.forEach(file => {
+        const isPlaylist = /\.(m3u8?|txt)$/i.test(file.name);
+        if (isPlaylist) {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const channels = parseM3uText(String(reader.result || ""));
+            if (channels.length) {
+              CATALOG.live = [...channels, ...CATALOG.live];
+              saveJson(STORAGE_KEYS.liveChannels, CATALOG.live);
+              renderCatalogs();
+              showToast(`Imported ${channels.length} M3U channel(s) from ${file.name}`);
+            }
+          };
+          reader.readAsText(file);
+        }
+        const url = URL.createObjectURL(file);
+        uploadedMedia.unshift({
+          id: `upload-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          title: file.name,
+          category: "Uploaded Media",
+          rating: "LOCAL",
+          kidsSafe: true,
+          isLive: file.name.toLowerCase().endsWith(".m3u8"),
+          url
+        });
+      });
+      saveJson(STORAGE_KEYS.uploads, uploadedMedia.map(({ url, ...rest }) => rest));
+      renderUploadedMedia();
+      showToast(`Added ${files.length} media file(s)`);
+      event.target.value = "";
+    }
+
+    function moveUpload(idx, delta) {
+      const targetIdx = idx + delta;
+      if (targetIdx < 0 || targetIdx >= uploadedMedia.length) return;
+      const copy = [...uploadedMedia];
+      const [item] = copy.splice(idx, 1);
+      copy.splice(targetIdx, 0, item);
+      uploadedMedia = copy;
+      saveJson(STORAGE_KEYS.uploads, uploadedMedia.map(({ url, ...rest }) => rest));
+      renderUploadedMedia();
+    }
+
+    function promoteUpload(idx, destination) {
+      const item = uploadedMedia[idx];
+      if (!item) return;
+      if (!item.url) {
+        showToast("Re-select local file to stream its blob URL, or edit URL.");
+        return;
+      }
+      if (destination === "live") {
+        CATALOG.live.unshift({ ...item, id: `live-${Date.now()}`, isLive: true, category: "Promoted Live" });
+        saveJson(STORAGE_KEYS.liveChannels, CATALOG.live);
+        showToast(`Moved "${item.title}" to Live TV.`);
+      } else {
+        CATALOG.vod.unshift({ ...item, id: `vod-${Date.now()}`, isLive: false, category: "Promoted VOD" });
+        saveJson(STORAGE_KEYS.vodItems, CATALOG.vod);
+        showToast(`Moved "${item.title}" to Movies.`);
+      }
+      renderCatalogs();
+    }
+
+    function deleteUpload(idx) {
+      uploadedMedia.splice(idx, 1);
+      saveJson(STORAGE_KEYS.uploads, uploadedMedia.map(({ url, ...rest }) => rest));
+      renderUploadedMedia();
+      showToast("Removed upload item.");
+    }
+
+    function promoteUploadToHero(idx) {
+      const item = uploadedMedia[idx];
+      if (!item) return;
+      document.getElementById("heroTag").textContent = item.isLive ? "Featured • Live Upload" : "Featured • Uploaded Media";
+      document.getElementById("heroTitle").textContent = item.title;
+      document.getElementById("heroDesc").textContent = `Ready for smooth low-bandwidth playback (0.64–1.0 Mbps ABR window).`;
+      showToast(`Promoted "${item.title}" to Featured Hero.`);
+      switchScreenInternal("home");
+    }
+
+    function renderUploadedMedia() {
+      const list = document.getElementById("uploadedMediaList");
+      if (!uploadedMedia.length) {
+        list.innerHTML = `<div class="card-meta">No uploaded media in queue.</div>`;
+        return;
+      }
+      list.innerHTML = uploadedMedia.map((item, idx) => `
+        <div class="uploaded-item">
+          <div class="uploaded-meta">
+            <strong>${item.title}</strong>
+            <span class="card-meta">${item.url ? "Session stream ready" : "Saved index (re-upload file to play)"}</span>
+          </div>
+          <div class="uploaded-actions">
+            <button type="button" class="btn btn-secondary btn-sm" onclick="moveUpload(${idx}, -1)" ${idx === 0 ? "disabled" : ""}>↑</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="moveUpload(${idx}, 1)" ${idx === uploadedMedia.length - 1 ? "disabled" : ""}>↓</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="promoteUploadToHero(${idx})">★ Hero</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="promoteUpload(${idx}, 'live')">→ Live</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="promoteUpload(${idx}, 'vod')">→ VOD</button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="playUploaded(${idx})">▶ Play</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="deleteUpload(${idx})">✕</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function playUploaded(idx) {
+      const item = uploadedMedia[idx];
+      if (!item || !item.url) {
+        showToast("Local file blob expired after reload; re-upload to play.");
+        return;
+      }
+      openPlayer(item);
+    }
+
+    function selectProfile(id) {
+      const target = profiles.find(p => p.id === id);
+      if (!target) return;
+
+      const finishSwitch = () => {
+        currentProfile = target;
+        localStorage.setItem("playplax_profile", JSON.stringify(currentProfile));
+        applyProfileUI();
+        switchScreenInternal("home");
+        showToast(`Switched to ${target.name}`);
+      };
+
+      if (target.pinRequired || (currentProfile.isKids && !target.isKids)) {
+        const expectedPin = target.pin || profiles.find(p => p.pin)?.pin || "1234";
+        openPinModal(`Unlock ${target.name}`, "Enter your profile PIN.", finishSwitch, expectedPin);
+      } else {
+        finishSwitch();
+      }
+    }
+
+    function openPinModal(title, subtitle, onSuccess, pin = "1234") {
+      expectedPinValue = pin;
+      document.getElementById("pinTitle").textContent = title;
+      document.getElementById("pinSubtitle").textContent = subtitle;
+      document.getElementById("pinInput").value = "";
+      document.getElementById("pinError").textContent = "";
+      pendingAction = onSuccess;
+      document.getElementById("pinModal").classList.add("open");
+      setTimeout(() => document.getElementById("pinInput").focus(), 100);
+    }
+
+    function closePinModal() {
+      document.getElementById("pinModal").classList.remove("open");
+      pendingAction = null;
+    }
+
+    function submitPin() {
+      const val = document.getElementById("pinInput").value.trim();
+      if (val === expectedPinValue) {
+        const cb = pendingAction;
+        closePinModal();
+        if (cb) cb();
+      } else {
+        document.getElementById("pinError").textContent = "Incorrect PIN.";
+      }
+    }
+
+    function playFeatured() {
+      const item = currentProfile.isKids ? CATALOG.vod.find(i => i.kidsSafe) : CATALOG.vod[0];
+      openPlayer(item);
+    }
+
+    function formatClock(totalSeconds) {
+      const sec = Math.max(0, Math.floor(Number.isFinite(totalSeconds) ? totalSeconds : 0));
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      if (h > 0) return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+      return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+
+    function setPlaybackStateChip(label, cls) {
+      const chip = document.getElementById("playerStateChip");
+      chip.textContent = label;
+      chip.className = `chip ${cls}`;
+    }
+
+    function startTelemetryLoop(video, item) {
+      stopTelemetryLoop();
+      liveSessionStartMs = Date.now();
+      stallCount = 0;
+      document.getElementById("playerStallChip").textContent = "Stalls: 0";
+      const liveChip = document.getElementById("playerLiveElapsedChip");
+      liveChip.style.display = item.isLive ? "inline-block" : "none";
+
+      const update = () => {
+        const cur = video.currentTime || 0;
+        const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+        document.getElementById("playerTimerChip").textContent = item.isLive
+          ? `POS ${formatClock(cur)}`
+          : `${formatClock(cur)} / ${formatClock(dur)}`;
+        document.getElementById("playerClockChip").textContent = new Date().toLocaleTimeString([], { hour12: false });
+
+        let ahead = 0;
+        if (video.buffered && video.buffered.length > 0) {
+          for (let i = 0; i < video.buffered.length; i++) {
+            const start = video.buffered.start(i);
+            const end = video.buffered.end(i);
+            if (cur >= start - 0.5 && cur <= end) {
+              ahead = Math.max(0, end - cur);
+              break;
+            }
+          }
+        }
+        document.getElementById("playerBufferChip").textContent = `Buffer: ${ahead.toFixed(1)}s`;
+        const pct = Math.min(100, Math.round((ahead / 50) * 100));
+        document.getElementById("playerBufferBar").style.width = `${pct}%`;
+
+        if (item.isLive && liveSessionStartMs) {
+          const elapsedSec = Math.floor((Date.now() - liveSessionStartMs) / 1000);
+          liveChip.textContent = `Live: ${formatClock(elapsedSec)}`;
+        }
+      };
+
+      update();
+      telemetryTimer = setInterval(update, 500);
+    }
+
+    function stopTelemetryLoop() {
+      if (telemetryTimer) {
+        clearInterval(telemetryTimer);
+        telemetryTimer = null;
+      }
+      liveSessionStartMs = null;
+    }
+
+    function openPlayer(item) {
+      document.getElementById("playerTitle").textContent = item.title;
+      document.getElementById("playerBadge").textContent = item.isLive ? "LIVE" : "VOD";
+      document.getElementById("playerModal").classList.add("open");
+      setPlaybackStateChip("BUFFERING", "state-buffering");
+
+      const video = document.getElementById("videoEl");
+      const telemetry = document.getElementById("playerTelemetry");
+      const footerTel = document.getElementById("playerTelemetryFooter");
+
+      video.onplaying = () => setPlaybackStateChip("PLAYING", "state-playing");
+      video.onpause = () => { if (!video.ended) setPlaybackStateChip("PAUSED", "state-paused"); };
+      video.onwaiting = () => {
+        stallCount += 1;
+        document.getElementById("playerStallChip").textContent = `Stalls: ${stallCount}`;
+        setPlaybackStateChip("BUFFERING", "state-buffering");
+      };
+      video.onstalled = () => {
+        stallCount += 1;
+        document.getElementById("playerStallChip").textContent = `Stalls: ${stallCount}`;
+        setPlaybackStateChip("STALLED", "state-buffering");
+      };
+      video.onended = () => setPlaybackStateChip("ENDED", "state-ended");
+
+      startTelemetryLoop(video, item);
+
+      if (hlsInstance) {
+        hlsInstance.destroy();
+        hlsInstance = null;
+      }
+
+      if (item.url.endsWith(".m3u8") && Hls.isSupported()) {
+        hlsInstance = new Hls({
+          maxBufferLength: STREAM_CONFIG.maxBufferMs / 1000,
+          maxMaxBufferLength: STREAM_CONFIG.maxBufferMs / 1000,
+          backBufferLength: 25,
+          abrBandWidthFactor: STREAM_CONFIG.bandwidthSafetyFactor,
+          abrBandWidthUpFactor: 0.7,
+          capLevelToPlayerSize: false
+        });
+        hlsInstance.loadSource(item.url);
+        hlsInstance.attachMedia(video);
+        hlsInstance.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
+          const inRange = data.levels
+            .map((lvl, idx) => ({ idx, bitrate: lvl.bitrate }))
+            .filter(l => l.bitrate >= STREAM_CONFIG.minVideoBitrate && l.bitrate <= STREAM_CONFIG.maxVideoBitrate);
+          if (inRange.length > 0) {
+            hlsInstance.autoLevelCapping = inRange[inRange.length - 1].idx;
+          } else {
+            const underCap = data.levels
+              .map((lvl, idx) => ({ idx, bitrate: lvl.bitrate }))
+              .filter(l => l.bitrate <= STREAM_CONFIG.maxVideoBitrate);
+            hlsInstance.autoLevelCapping = underCap.length > 0 ? underCap[underCap.length - 1].idx : 0;
+          }
+          video.play().catch(() => {});
+        });
+        hlsInstance.on(Hls.Events.LEVEL_SWITCHED, (_, data) => {
+          const lvl = hlsInstance.levels[data.level];
+          const kbps = lvl ? Math.round(lvl.bitrate / 1000) : "Auto";
+          telemetry.textContent = `HLS ABR: ${kbps} kbps (640–1000 kbps)`;
+          footerTel.textContent = `ABR Level ${data.level} • Target Buffer: ${item.isLive ? "15–50s" : "30–50s"}`;
+        });
+      } else {
+        video.src = item.url;
+        video.play().catch(() => {});
+        telemetry.textContent = `Direct Stream • Cap: 0.64–1.0 Mbps`;
+        footerTel.textContent = `Target Buffer: ${item.isLive ? "15–50s" : "30–50s"}`;
+      }
+    }
+
+    function closePlayer() {
+      stopTelemetryLoop();
+      const video = document.getElementById("videoEl");
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+      if (hlsInstance) {
+        hlsInstance.destroy();
+        hlsInstance = null;
+      }
+      document.getElementById("playerModal").classList.remove("open");
+    }
+
+    function changeAspectRatio(mode) {
+      const video = document.getElementById("videoEl");
+      video.className = "";
+      if (mode === "16-9") video.classList.add("aspect-16-9");
+      if (mode === "4-3") video.classList.add("aspect-4-3");
+      if (mode === "zoom") video.classList.add("aspect-zoom");
+      localStorage.setItem("playplax_aspect", mode);
+    }
+
+    async function toggleFullscreenLandscape() {
+      const stage = document.getElementById("videoStage");
+      try {
+        if (!document.fullscreenElement) {
+          await stage.requestFullscreen();
+          if (screen.orientation && screen.orientation.lock) {
+            screen.orientation.lock("landscape").catch(() => {});
+          }
+        } else {
+          await document.exitFullscreen();
+        }
+      } catch (_) {
+        showToast("Fullscreen unavailable in this browser.");
+      }
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    Object.assign(window, {
+      showScreen,
+      setAuthPortal,
+      handleGoogleSignIn,
+      handleProfileChipClick,
+      handleLogin,
+      showPasswordResetNotice,
+      handleLogout,
+      openChangePasswordModal,
+      closeChangePasswordModal,
+      handleChangePassword,
+      handleCreateUser,
+      triggerSuperAdminReset,
+      selectProfile,
+      handleLogoUpload,
+      handleLogoUrlChange,
+      resetBrandLogo,
+      openChannelModal,
+      closeChannelModal,
+      saveChannelModal,
+      deleteLiveChannel,
+      moveLiveChannel,
+      toggleLiveKidsSafe,
+      deleteVodItem,
+      importM3uFromTextarea,
+      handleM3uFileUpload,
+      playCatalogItem,
+      handleMediaUpload,
+      moveUpload,
+      promoteUpload,
+      promoteUploadToHero,
+      deleteUpload,
+      playUploaded,
+      openPinModal,
+      closePinModal,
+      submitPin,
+      playFeatured,
+      openPlayer,
+      closePlayer,
+      changeAspectRatio,
+      toggleFullscreenLandscape
+    });
+
+    init();
+  </script>
+</body>
+</html>
