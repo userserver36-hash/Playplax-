@@ -1,0 +1,1330 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Playplex Streaming &amp; Admin Suite</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Firebase Compat SDK (v10.12.5) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 antialiased">
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed top-4 right-4 z-[100] max-w-sm space-y-2 pointer-events-none"></div>
+
+  <!-- App Root -->
+  <div id="app"></div>
+
+  <script>
+    // =========================================================================
+    // FIREBASE CONFIGURATION (Project: playplax-3ea28)
+    // =========================================================================
+    const firebaseConfig = {
+      apiKey: "AIzaSyCusaJcKnYj8grweUVqkHxD4FzSy37ciE4",
+      authDomain: "playplax-3ea28.firebaseapp.com",
+      projectId: "playplax-3ea28",
+      storageBucket: "playplax-3ea28.firebasestorage.app",
+      messagingSenderId: "669557086590",
+      appId: "1:669557086590:web:5723917d9e2b65c107fb2f",
+      measurementId: "G-20KJG1QJQP",
+    };
+
+    const FS_COLLECTIONS = {
+      packages: 'playplex_packages',
+      channels: 'playplex_channels',
+      users: 'playplex_users',
+      gateways: 'playplex_gateways',
+      settings: 'playplex_settings',
+      logs: 'playplex_logs',
+    };
+
+    const SHARED_STORAGE_KEY = 'playplex_unified_suite_html_v1';
+
+    let db = null;
+    let fbStatus = 'connecting'; // 'connecting' | 'connected' | 'fallback'
+    let fbError = '';
+    let isRemoteUpdate = false;
+
+    const isoPlus = (days = 0, hours = 0) =>
+      new Date(Date.now() + days * 86400000 + hours * 3600000).toISOString();
+
+    const DEFAULT_PACKAGES = [
+      {
+        id: 'pkg-trial',
+        name: 'Free Trial',
+        price: 0,
+        validityDays: 1,
+        isFreeTrial: true,
+        maxDevices: 1,
+        description: '0 price, no payment. 1st activation: 1 Day. Next / Reset: 2 Days.',
+      },
+      {
+        id: 'pkg-starter',
+        name: 'Weekly Live + Movies',
+        price: 9.99,
+        validityDays: 7,
+        isFreeTrial: false,
+        maxDevices: 2,
+        description: 'Full HD Live TV & Movies access for 7 days with ExoPlayer WebView.',
+      },
+      {
+        id: 'pkg-pro',
+        name: 'Monthly Pro',
+        price: 24.99,
+        validityDays: 30,
+        isFreeTrial: false,
+        maxDevices: 3,
+        description: '30-day unlimited access across all Live TV bouquets & 4K Movies.',
+      },
+      {
+        id: 'pkg-vip',
+        name: 'Annual VIP',
+        price: 179.99,
+        validityDays: 365,
+        isFreeTrial: false,
+        maxDevices: 5,
+        description: 'Full year VIP streaming with priority CDN & Kids profiles.',
+      },
+    ];
+
+    const DEFAULT_CHANNELS = [
+      {
+        id: 'ch-sports-1',
+        name: 'Playplex Sports HD',
+        group: 'Sports',
+        isKids: false,
+        logoUrl: '',
+        url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
+        bitrate: '6.8 Mbps',
+        packageIds: ['pkg-trial', 'pkg-starter', 'pkg-pro', 'pkg-vip'],
+        sourceType: 'M3U8',
+      },
+      {
+        id: 'ch-news-24',
+        name: 'Global News 24/7',
+        group: 'News',
+        isKids: false,
+        logoUrl: '',
+        url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
+        bitrate: '4.2 Mbps',
+        packageIds: ['pkg-trial', 'pkg-starter', 'pkg-pro', 'pkg-vip'],
+        sourceType: 'M3U',
+      },
+      {
+        id: 'ch-junior-hd',
+        name: 'Playplex Junior TV',
+        group: 'Kids',
+        isKids: true,
+        logoUrl: '',
+        url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+        bitrate: '3.8 Mbps',
+        packageIds: ['pkg-trial', 'pkg-starter', 'pkg-pro', 'pkg-vip'],
+        sourceType: 'M3U8',
+      },
+    ];
+
+    const DEFAULT_MOVIES = [
+      {
+        id: 'mov-1',
+        title: 'Neon Horizon',
+        category: 'Sci-Fi',
+        rating: 'PG-13',
+        duration: '124 min',
+        isKids: false,
+        gradient: 'from-indigo-600 via-purple-700 to-slate-950',
+        url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+      },
+      {
+        id: 'mov-2',
+        title: 'Cloud Kingdom Wonders',
+        category: 'Kids & Family',
+        rating: 'G',
+        duration: '88 min',
+        isKids: true,
+        gradient: 'from-emerald-500 via-teal-600 to-sky-950',
+        url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
+      },
+      {
+        id: 'mov-3',
+        title: 'Midnight Velocity',
+        category: 'Action',
+        rating: 'PG-13',
+        duration: '112 min',
+        isKids: false,
+        gradient: 'from-rose-600 via-orange-700 to-slate-950',
+        url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
+      },
+      {
+        id: 'mov-4',
+        title: 'Robo Pals Island',
+        category: 'Animation',
+        rating: 'TV-Y',
+        duration: '76 min',
+        isKids: true,
+        gradient: 'from-amber-500 via-pink-600 to-indigo-950',
+        url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4',
+      },
+    ];
+
+    const DEFAULT_GATEWAYS = [
+      { id: 'gw-stripe', name: 'Stripe', enabled: true, key: 'pk_test_playplex_stripe_demo', label: 'Cards / Apple Pay' },
+      { id: 'gw-razorpay', name: 'Razorpay', enabled: true, key: 'rzp_test_playplex_demo', label: 'UPI / NetBanking' },
+      { id: 'gw-card', name: 'Direct Card', enabled: true, key: 'card_live_demo_gateway', label: 'Visa / Mastercard' },
+      { id: 'gw-bml', name: 'BML / Transfer', enabled: true, key: 'bml_mv_merchant_001', label: 'Bank of Maldives Transfer' },
+    ];
+
+    const DEFAULT_USERS = [
+      {
+        id: 'usr-alex',
+        username: 'alex_stream',
+        email: 'alex@example.com',
+        password: 'demo123',
+        packageId: 'pkg-trial',
+        expiresAt: isoPlus(1, 0),
+        trialUsedCount: 1,
+        ip: '185.220.101.4',
+        device: 'ExoPlayer Android WebView',
+        activeDevices: [
+          { id: 'dev-alex-1', name: 'ExoPlayer Android WebView', ip: '185.220.101.4', lastSeen: 'Just now' },
+        ],
+        status: 'Active',
+        profiles: [
+          { id: 'prof-alex-1', name: 'Alex', isKids: false, avatar: '🧑🏽‍💻', ageRating: '18+', pin: '' },
+          { id: 'prof-alex-2', name: 'Leo Kids', isKids: true, avatar: '🦊', ageRating: 'TV-Y / G', pin: '1234' },
+        ],
+        watchHistory: [
+          { id: 'mov-1', title: 'Neon Horizon', kind: 'movie', progress: 45, at: new Date(Date.now() - 3600000 * 2).toISOString() },
+        ],
+      },
+      {
+        id: 'usr-maya',
+        username: 'maya_expired',
+        email: 'maya@example.com',
+        password: 'demo123',
+        packageId: 'pkg-starter',
+        expiresAt: isoPlus(-1, 0),
+        trialUsedCount: 0,
+        ip: '91.108.4.12',
+        device: 'Mobile WebView iOS',
+        activeDevices: [
+          { id: 'dev-maya-1', name: 'Mobile WebView iOS', ip: '91.108.4.12', lastSeen: '1d ago' },
+        ],
+        status: 'Expired',
+        profiles: [{ id: 'prof-maya-1', name: 'Maya', isKids: false, avatar: '👩🏻‍🎤', ageRating: '18+', pin: '' }],
+        watchHistory: [],
+      },
+    ];
+
+    const DEFAULT_TELEMETRY = [
+      { id: 'tel-1', userId: 'usr-alex', username: 'alex_stream', ip: '185.220.101.4', device: 'ExoPlayer WebView', stream: 'Playplex Sports HD', bufferPct: 0.4, latencyMs: 32, connected: true },
+      { id: 'tel-2', userId: 'usr-maya', username: 'maya_expired', ip: '91.108.4.12', device: 'Mobile WebView', stream: 'Idle (Expired)', bufferPct: 0.0, latencyMs: 0, connected: false },
+    ];
+
+    const DEFAULT_LOGO = {
+      enabled: true,
+      text: 'PLAYPLEX',
+      url: '',
+      position: 'top-right',
+      opacity: 0.85,
+    };
+
+    const AVATAR_CHOICES = ['🦊', '🐼', '🚀', '🦄', '🦖', '🎨', '🐨', '⭐'];
+
+    // =========================================================================
+    // STATE MANAGEMENT
+    // =========================================================================
+    function loadState() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(SHARED_STORAGE_KEY) || 'null');
+        if (raw && raw.packages && raw.users) return raw;
+      } catch (e) {}
+      return {
+        packages: DEFAULT_PACKAGES,
+        channels: DEFAULT_CHANNELS,
+        movies: DEFAULT_MOVIES,
+        gateways: DEFAULT_GATEWAYS,
+        users: DEFAULT_USERS,
+        telemetry: DEFAULT_TELEMETRY,
+        playbackLogo: DEFAULT_LOGO,
+        adminSession: { loggedIn: false, email: 'admin@playplex.tv' },
+        customerSession: { loggedIn: false, userId: null, activeProfileId: null, isGuest: false },
+      };
+    }
+
+    let store = loadState();
+    let ui = {
+      route: getHashRoute(),
+      // Customer UI
+      authMode: 'login',
+      view: 'profiles', // 'profiles' | 'kids-create' | 'unprofile' | 'watch' | 'profile-page'
+      watchTab: 'live',
+      selectedGatewayId: 'gw-stripe',
+      kidsAvatar: '🦊',
+      autoLandscape: true,
+      landscapeMode: false,
+      activeMedia: null,
+      // Admin UI
+      adminTab: 'live', // 'live' | 'packages' | 'gateways' | 'users' | 'telemetry'
+      userSearch: '',
+      chPkgIds: ['pkg-trial'],
+      chLogoDataUrl: '',
+      editingChannelId: null,
+      pkgIsTrial: false,
+    };
+
+    function getHashRoute() {
+      const h = (window.location.hash || '').toLowerCase();
+      if (h.startsWith('#/playplex-admin-dashboard') || h.startsWith('#/admin')) return 'admin';
+      return 'customer';
+    }
+
+    function saveLocal() {
+      try {
+        localStorage.setItem(SHARED_STORAGE_KEY, JSON.stringify(store));
+      } catch (e) {}
+    }
+
+    function pushToFirestore(colName, payload) {
+      if (!db || isRemoteUpdate) return;
+      db.collection(colName).doc('main').set({
+        items: payload,
+        updatedAt: Date.now(),
+      }).catch((err) => {
+        fbStatus = 'fallback';
+        fbError = err?.code || 'offline / permission-denied';
+      });
+    }
+
+    function updateStore(key, value) {
+      store[key] = value;
+      saveLocal();
+      if (key === 'packages') pushToFirestore(FS_COLLECTIONS.packages, value);
+      if (key === 'channels') pushToFirestore(FS_COLLECTIONS.channels, value);
+      if (key === 'users') pushToFirestore(FS_COLLECTIONS.users, value);
+      if (key === 'gateways') pushToFirestore(FS_COLLECTIONS.gateways, value);
+      if (key === 'playbackLogo') pushToFirestore(FS_COLLECTIONS.settings, value);
+      if (key === 'telemetry') pushToFirestore(FS_COLLECTIONS.logs, value);
+      render();
+    }
+
+    function initFirebase() {
+      try {
+        if (!window.firebase) throw new Error('Firebase SDK not loaded');
+        if (!window.firebase.apps.length) {
+          window.firebase.initializeApp(firebaseConfig);
+        }
+        db = window.firebase.firestore();
+        const bind = (colName, stateKey, fallback) => {
+          const ref = db.collection(colName).doc('main');
+          ref.onSnapshot(
+            (snap) => {
+              fbStatus = 'connected';
+              fbError = '';
+              if (snap.exists && snap.data()?.items !== undefined) {
+                isRemoteUpdate = true;
+                store[stateKey] = snap.data().items;
+                saveLocal();
+                render();
+                isRemoteUpdate = false;
+              } else {
+                ref.set({ items: fallback, updatedAt: Date.now() }).catch(() => {});
+              }
+            },
+            (err) => {
+              fbStatus = 'fallback';
+              fbError = err?.code || 'offline';
+              render();
+            }
+          );
+        };
+        bind(FS_COLLECTIONS.packages, 'packages', DEFAULT_PACKAGES);
+        bind(FS_COLLECTIONS.channels, 'channels', DEFAULT_CHANNELS);
+        bind(FS_COLLECTIONS.users, 'users', DEFAULT_USERS);
+        bind(FS_COLLECTIONS.gateways, 'gateways', DEFAULT_GATEWAYS);
+        bind(FS_COLLECTIONS.settings, 'playbackLogo', DEFAULT_LOGO);
+        bind(FS_COLLECTIONS.logs, 'telemetry', DEFAULT_TELEMETRY);
+      } catch (e) {
+        fbStatus = 'fallback';
+        fbError = e.message || 'init-error';
+      }
+    }
+
+    // =========================================================================
+    // HELPERS
+    // =========================================================================
+    function showToast(type, message) {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const color =
+        type === 'success'
+          ? 'border-emerald-500/40 text-emerald-300'
+          : type === 'error'
+          ? 'border-rose-500/40 text-rose-300'
+          : 'border-indigo-500/40 text-indigo-200';
+      el.className = `pointer-events-auto rounded-xl border bg-slate-900 px-4 py-3 text-xs shadow-2xl ${color}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => el.remove(), 3800);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function formatDateTime(iso) {
+      if (!iso) return '—';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '—';
+      return d.toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }
+
+    function formatCountdown(iso) {
+      if (!iso) return 'EXPIRED';
+      const diff = new Date(iso).getTime() - Date.now();
+      if (diff <= 0) return 'EXPIRED';
+      const d = Math.floor(diff / 86400000);
+      const h = Math.floor((diff % 86400000) / 3600000);
+      const m = Math.floor((diff % 3600000) / 60000);
+      const s = Math.floor((diff % 60000) / 1000);
+      return `${d}d ${h}h ${m}m ${s}s`;
+    }
+
+    function isExpiredIso(iso) {
+      return !iso || new Date(iso).getTime() <= Date.now();
+    }
+
+    function parseM3U(text, packageIds, sourceLabel = 'M3U Import') {
+      const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const out = [];
+      let meta = null;
+      for (const line of lines) {
+        if (line.startsWith('#EXTINF:')) {
+          const grp = line.match(/group-title="([^"]*)"/i)?.[1] || 'Live TV';
+          const idx = line.lastIndexOf(',');
+          const name = idx >= 0 ? line.slice(idx + 1).trim() : `Channel ${out.length + 1}`;
+          meta = { name, group: grp, isKids: grp.toLowerCase().includes('kid') };
+        } else if (!line.startsWith('#')) {
+          const m = meta || { name: `Stream ${out.length + 1}`, group: 'Imported', isKids: false };
+          out.push({
+            id: `ch-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            name: m.name,
+            group: m.group,
+            isKids: m.isKids,
+            url: line,
+            bitrate: `${(3.8 + Math.random() * 5.2).toFixed(1)} Mbps`,
+            packageIds: packageIds.length ? [...packageIds] : ['pkg-trial'],
+            sourceType: sourceLabel,
+          });
+          meta = null;
+        }
+      }
+      return out;
+    }
+
+    // =========================================================================
+    // RENDER: CUSTOMER PORTAL (#/customer)
+    // STRICT: Zero links or mentions of Admin Dashboard anywhere here.
+    // =========================================================================
+    function renderCustomer() {
+      const session = store.customerSession;
+      const user = store.users.find((u) => u.id === session.userId) || null;
+
+      if (!session.loggedIn || !user) {
+        return `
+          <div class="min-h-screen flex items-center justify-center p-4">
+            <div class="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/90 p-6 sm:p-8 shadow-2xl space-y-5">
+              <div>
+                <h1 class="text-xl font-bold text-white">Playplex Streaming</h1>
+                <p class="text-xs text-slate-400">Sign in to watch Live TV, Movies &amp; Kids profiles</p>
+              </div>
+              <div class="grid grid-cols-2 rounded-xl bg-slate-950 p-1 border border-slate-800">
+                <button data-action="cust-auth-mode" data-mode="login" class="rounded-lg py-1.5 text-xs font-medium ${ui.authMode === 'login' ? 'bg-indigo-600 text-white' : 'text-slate-400'}">Sign In</button>
+                <button data-action="cust-auth-mode" data-mode="register" class="rounded-lg py-1.5 text-xs font-medium ${ui.authMode === 'register' ? 'bg-indigo-600 text-white' : 'text-slate-400'}">Create Account</button>
+              </div>
+              <form id="cust-auth-form" class="space-y-3">
+                ${ui.authMode === 'register' ? `<input name="username" required placeholder="Username" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white" />` : ''}
+                <input name="email" type="email" required value="alex@example.com" placeholder="Email" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white" />
+                <input name="password" type="password" required value="demo123" placeholder="Password" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white" />
+                <button type="submit" class="w-full rounded-xl bg-indigo-600 hover:bg-indigo-500 py-2.5 text-sm font-medium text-white">${ui.authMode === 'login' ? 'Sign In' : 'Register &amp; Start 1d Trial'}</button>
+              </form>
+              <div class="pt-3 border-t border-slate-800 grid grid-cols-2 gap-2">
+                <button data-action="demo-cust" data-id="usr-alex" class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 py-2 text-xs text-emerald-300">Active: Alex</button>
+                <button data-action="demo-cust" data-id="usr-maya" class="rounded-xl border border-amber-500/30 bg-amber-500/10 py-2 text-xs text-amber-300">Expired: Maya</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      const activeProfile = session.isGuest
+        ? { name: 'Guest (Unprofile)', avatar: '👻', isKids: false }
+        : user.profiles.find((p) => p.id === session.activeProfileId) || user.profiles[0];
+      const activePkg = store.packages.find((p) => p.id === user.packageId) || store.packages[0];
+      const expired = isExpiredIso(user.expiresAt);
+      const nextTrialDays = user.trialUsedCount === 0 ? 1 : 2;
+      const logo = store.playbackLogo;
+      const logoPos = {
+        'top-left': 'top-3 left-3',
+        'top-right': 'top-3 right-3',
+        'bottom-left': 'bottom-3 left-3',
+        'bottom-right': 'bottom-3 right-3',
+      }[logo.position || 'top-right'];
+
+      const channels = store.channels.filter((c) => {
+        if (activeProfile?.isKids && !c.isKids) return false;
+        return !c.packageIds?.length || c.packageIds.includes(user.packageId);
+      });
+      const displayChannels = channels.length ? channels : store.channels;
+      const movies = activeProfile?.isKids ? store.movies.filter((m) => m.isKids) : store.movies;
+
+      let bodyHtml = '';
+
+      if (ui.view === 'profiles') {
+        bodyHtml = `
+          <div class="space-y-6">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-2xl font-bold text-white">Who is watching?</h2>
+                <p class="text-xs text-slate-400">Select a profile, create a Kids profile, or browse in Unprofile guest mode.</p>
+              </div>
+              <div class="flex gap-2">
+                <button data-action="cust-view" data-view="kids-create" class="rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3.5 py-2 text-xs font-medium text-white">+ Kids Profile</button>
+                <button data-action="enter-guest" class="rounded-xl border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-200">👻 Unprofile Guest</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              ${user.profiles.map((p) => `
+                <button data-action="select-profile" data-id="${p.id}" class="rounded-2xl border p-5 text-left transition ${session.activeProfileId === p.id && !session.isGuest ? 'border-indigo-500 bg-indigo-500/15' : 'border-slate-800 bg-slate-900/70 hover:border-slate-600'}">
+                  <div class="text-4xl mb-2">${p.avatar}</div>
+                  <div class="font-semibold text-white text-sm">${escapeHtml(p.name)} ${p.isKids ? '<span class="ml-1 rounded-full bg-emerald-500/20 text-emerald-300 px-2 py-0.5 text-[10px]">KIDS</span>' : ''}</div>
+                  <div class="text-xs text-slate-400 mt-1">Rating: ${escapeHtml(p.ageRating)}</div>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      } else if (ui.view === 'kids-create') {
+        bodyHtml = `
+          <div class="max-w-lg mx-auto rounded-2xl border border-slate-800 bg-slate-900/80 p-6 space-y-4">
+            <div class="flex justify-between items-center">
+              <h2 class="text-xl font-bold text-white">Create Kids Profile</h2>
+              <button data-action="cust-view" data-view="profiles" class="text-xs text-slate-400">Back</button>
+            </div>
+            <form id="kids-create-form" class="space-y-4">
+              <input name="kidsName" required placeholder="Kids Profile Name" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white" />
+              <div class="grid grid-cols-2 gap-3">
+                <select name="kidsAge" class="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white">
+                  <option value="TV-Y / G">TV-Y / G</option>
+                  <option value="TV-G / PG">TV-G / PG</option>
+                </select>
+                <input name="kidsPin" placeholder="Optional PIN" class="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white" />
+              </div>
+              <div class="flex flex-wrap gap-2">
+                ${AVATAR_CHOICES.map((av) => `
+                  <button type="button" data-action="pick-avatar" data-av="${av}" class="h-10 w-10 rounded-xl border text-lg ${ui.kidsAvatar === av ? 'border-emerald-400 bg-emerald-500/20' : 'border-slate-700 bg-slate-950'}">${av}</button>
+                `).join('')}
+              </div>
+              <label class="flex items-center gap-2 text-xs text-emerald-200">
+                <input type="checkbox" name="manualSelect" checked class="accent-emerald-500" />
+                Manually select this Kids profile immediately after creating
+              </label>
+              <button type="submit" class="w-full rounded-xl bg-emerald-600 hover:bg-emerald-500 py-2.5 text-sm font-medium text-white">Create Kids Profile</button>
+            </form>
+          </div>
+        `;
+      } else if (ui.view === 'watch') {
+        bodyHtml = `
+          <div class="space-y-6">
+            ${expired ? `
+              <div class="rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4 flex flex-wrap items-center justify-between gap-3">
+                <div class="text-xs text-rose-200">
+                  <div class="font-semibold text-white text-sm">Subscription Expired — Playback Locked</div>
+                  Live TV and Movies cannot play until you buy a package or activate a Free Trial.
+                </div>
+                <button data-action="cust-view" data-view="profile-page" class="rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white">Buy Package</button>
+              </div>
+            ` : ''}
+
+            <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-slate-900/70 px-4 py-3">
+              <div class="flex gap-2">
+                <button data-action="watch-tab" data-tab="live" class="rounded-xl px-3.5 py-1.5 text-xs font-medium ${ui.watchTab === 'live' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300'}">Live TV (${displayChannels.length})</button>
+                <button data-action="watch-tab" data-tab="movies" class="rounded-xl px-3.5 py-1.5 text-xs font-medium ${ui.watchTab === 'movies' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300'}">Movies (${movies.length})</button>
+              </div>
+              <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                <input type="checkbox" id="toggle-auto-landscape" ${ui.autoLandscape ? 'checked' : ''} class="accent-indigo-500" />
+                ExoPlayer WebView Auto-Landscape
+              </label>
+            </div>
+
+            ${ui.activeMedia && !expired ? `
+              <div id="player-stage" class="${ui.landscapeMode ? 'fixed inset-0 z-50 bg-black flex flex-col justify-center p-4' : 'rounded-2xl border border-indigo-500/40 bg-slate-900 p-4 space-y-3'}">
+                <div class="flex items-center justify-between gap-2 mb-2">
+                  <div class="text-xs font-semibold text-white flex items-center gap-2">
+                    <span class="rounded bg-emerald-500/20 text-emerald-300 px-2 py-0.5 text-[10px]">ExoPlayer WebView</span>
+                    ${escapeHtml(ui.activeMedia.item.name || ui.activeMedia.item.title)}
+                  </div>
+                  <div class="flex gap-2">
+                    <button data-action="toggle-landscape" class="rounded-lg bg-slate-800 px-2.5 py-1 text-xs text-slate-200">${ui.landscapeMode ? 'Exit Landscape' : 'Landscape'}</button>
+                    <button data-action="stop-media" class="rounded-lg bg-rose-500/20 text-rose-300 px-2.5 py-1 text-xs">Stop</button>
+                  </div>
+                </div>
+                <div class="relative rounded-xl overflow-hidden bg-black border border-slate-800 ${ui.landscapeMode ? 'flex-1' : 'aspect-video max-h-96'}">
+                  <video src="${escapeHtml(ui.activeMedia.item.url)}" controls autoplay muted class="w-full h-full object-contain"></video>
+                  ${logo.enabled ? `
+                    <div style="opacity:${logo.opacity}" class="pointer-events-none absolute ${logoPos} rounded-lg bg-slate-950/75 px-2.5 py-1 border border-white/15 flex items-center gap-1.5">
+                      ${logo.url ? `<img src="${escapeHtml(logo.url)}" class="h-5 w-auto object-contain" />` : ''}
+                      <span class="text-[11px] font-bold tracking-wider text-white">${escapeHtml(logo.text || 'PLAYPLEX')}</span>
+                    </div>
+                  ` : ''}
+                </div>
+              </div>
+            ` : ''}
+
+            ${ui.watchTab === 'live' ? `
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                ${displayChannels.map((ch) => `
+                  <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 flex flex-col justify-between gap-3">
+                    <div>
+                      <div class="flex justify-between items-center text-xs text-slate-400">
+                        <span class="flex items-center gap-2">
+                          ${ch.logoUrl ? `<img src="${escapeHtml(ch.logoUrl)}" alt="" class="h-6 w-6 rounded-md object-cover bg-slate-800 border border-slate-700" />` : ''}
+                          <span>${escapeHtml(ch.group)}</span>
+                        </span>
+                        <span class="${expired ? 'text-rose-400' : 'text-emerald-400'}">${expired ? '🔒 Locked' : '● LIVE'}</span>
+                      </div>
+                      <h3 class="font-semibold text-white mt-1.5">${escapeHtml(ch.name)}</h3>
+                      <p class="text-xs text-slate-400">${escapeHtml(ch.bitrate)} • ${escapeHtml(ch.sourceType)}</p>
+                    </div>
+                    <button data-action="play-media" data-kind="live" data-id="${ch.id}" class="rounded-xl py-2 text-xs font-medium ${expired ? 'bg-slate-800 text-rose-300 border border-rose-500/30' : 'bg-indigo-600 hover:bg-indigo-500 text-white'}">${expired ? 'Locked — Buy Package' : 'Watch Live'}</button>
+                  </div>
+                `).join('')}
+              </div>
+            ` : `
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                ${movies.map((m) => `
+                  <div class="rounded-2xl border border-slate-800 bg-slate-900/70 overflow-hidden flex flex-col">
+                    <div class="h-28 bg-gradient-to-br ${m.gradient} p-3 flex flex-col justify-between">
+                      <span class="self-start rounded-full bg-black/50 px-2 py-0.5 text-[10px] text-white">${m.rating} • ${m.duration}</span>
+                      <span class="text-xs text-white/80">${escapeHtml(m.category)}</span>
+                    </div>
+                    <div class="p-4 flex-1 flex flex-col justify-between gap-3">
+                      <h3 class="font-semibold text-white text-sm">${escapeHtml(m.title)}</h3>
+                      <button data-action="play-media" data-kind="movie" data-id="${m.id}" class="rounded-xl py-2 text-xs font-medium ${expired ? 'bg-slate-800 text-rose-300 border border-rose-500/30' : 'bg-indigo-600 hover:bg-indigo-500 text-white'}">${expired ? 'Locked' : 'Watch Movie'}</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        `;
+      } else {
+        // profile-page
+        bodyHtml = `
+          <div class="space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div class="lg:col-span-2 rounded-2xl border border-slate-800 bg-slate-900/70 p-6 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                  <div class="flex items-center gap-3">
+                    <div class="h-14 w-14 rounded-2xl bg-indigo-500/20 flex items-center justify-center text-3xl">${activeProfile?.avatar || '👤'}</div>
+                    <div>
+                      <h2 class="text-xl font-bold text-white">${escapeHtml(activeProfile?.name || user.username)}</h2>
+                      <p class="text-xs text-slate-400">${escapeHtml(user.email)}</p>
+                    </div>
+                  </div>
+                  <button data-action="cust-logout" class="rounded-xl border border-rose-500/40 bg-rose-500/15 px-4 py-2 text-xs font-semibold text-rose-300">Logout</button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+                    <div class="text-slate-400">Current IP Address</div>
+                    <div class="text-base font-mono font-semibold text-white mt-1">${escapeHtml(user.ip)}</div>
+                    <div class="text-slate-400">${escapeHtml(user.device)}</div>
+                  </div>
+                  <div class="rounded-xl border border-slate-800 bg-slate-950/70 p-4">
+                    <div class="text-slate-400">Active Package &amp; Expiry</div>
+                    <div class="text-base font-semibold text-white mt-1">${escapeHtml(activePkg?.name || 'None')}</div>
+                    <div class="${expired ? 'text-rose-400' : 'text-emerald-300'}">${expired ? 'Expired: ' : 'Expires: '}${formatDateTime(user.expiresAt)}</div>
+                  </div>
+                </div>
+              </div>
+              <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-3">
+                <h3 class="font-semibold text-white text-sm">Payment Gateway</h3>
+                <select id="cust-gw-select" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white">
+                  ${store.gateways.filter((g) => g.enabled).map((g) => `<option value="${g.id}" ${ui.selectedGatewayId === g.id ? 'selected' : ''}>${escapeHtml(g.name)} (${escapeHtml(g.label)})</option>`).join('')}
+                </select>
+                <p class="text-[11px] text-slate-400">Free Trials ($0) bypass payment and activate immediately.</p>
+                <button data-action="cust-view" data-view="profiles" class="w-full rounded-xl border border-slate-700 bg-slate-800 py-2 text-xs text-slate-200">Switch Profile</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              ${store.packages.map((pkg) => {
+                const isTrial = Boolean(pkg.isFreeTrial || pkg.price === 0);
+                return `
+                  <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 flex flex-col justify-between gap-4">
+                    <div>
+                      <div class="flex justify-between items-center">
+                        <h4 class="font-semibold text-white text-sm">${escapeHtml(pkg.name)}</h4>
+                        <span class="rounded-full px-2 py-0.5 text-xs ${isTrial ? 'bg-emerald-500/20 text-emerald-300' : 'bg-indigo-500/20 text-indigo-300'}">${isTrial ? '$0 Trial' : '$' + pkg.price}</span>
+                      </div>
+                      <p class="text-xs text-slate-400 mt-2">${escapeHtml(pkg.description)}</p>
+                    </div>
+                    <button data-action="buy-package" data-id="${pkg.id}" class="w-full rounded-xl py-2 text-xs font-semibold text-white ${isTrial ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-indigo-600 hover:bg-indigo-500'}">${isTrial ? `Direct Activate ${nextTrialDays}d Trial` : `Buy $${pkg.price}`}</button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="min-h-screen flex flex-col">
+          <header class="sticky top-0 z-30 border-b border-slate-800 bg-slate-900/90 backdrop-blur px-4 sm:px-6 py-3">
+            <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <button data-action="cust-view" data-view="watch" class="font-bold text-white">Playplex</button>
+                <nav class="flex gap-1 text-xs">
+                  <button data-action="cust-view" data-view="watch" class="rounded-xl px-3 py-1.5 ${ui.view === 'watch' ? 'bg-indigo-600 text-white' : 'text-slate-400'}">Watch</button>
+                  <button data-action="cust-view" data-view="profiles" class="rounded-xl px-3 py-1.5 ${ui.view === 'profiles' ? 'bg-indigo-600 text-white' : 'text-slate-400'}">Profiles</button>
+                  <button data-action="cust-view" data-view="profile-page" class="rounded-xl px-3 py-1.5 ${ui.view === 'profile-page' ? 'bg-indigo-600 text-white' : 'text-slate-400'}">Profile &amp; Buy</button>
+                </nav>
+              </div>
+              <button data-action="cust-view" data-view="profile-page" id="header-countdown" class="rounded-full border px-3 py-1 text-xs font-mono ${expired ? 'border-rose-500/40 bg-rose-500/15 text-rose-300' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'}">
+                ${expired ? 'EXPIRED • BUY' : formatCountdown(user.expiresAt)}
+              </button>
+            </div>
+          </header>
+          <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6">${bodyHtml}</main>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // RENDER: ADMIN DASHBOARD (#/playplex-admin-dashboard)
+    // =========================================================================
+    function renderAdmin() {
+      if (!store.adminSession.loggedIn) {
+        return `
+          <div class="min-h-screen flex items-center justify-center p-4">
+            <div class="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/90 p-6 sm:p-8 shadow-2xl space-y-4">
+              <div>
+                <h1 class="text-xl font-bold text-white">Playplex Admin Dashboard</h1>
+                <p class="text-xs text-slate-400">Project: ${firebaseConfig.projectId}</p>
+              </div>
+              <form id="admin-login-form" class="space-y-3">
+                <input name="email" type="email" value="admin@playplex.tv" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white" />
+                <input name="password" type="password" value="admin123" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white" />
+                <button type="submit" class="w-full rounded-xl bg-amber-600 hover:bg-amber-500 py-2.5 text-sm font-medium text-white">Admin Sign In</button>
+              </form>
+              <p class="text-[11px] text-center text-slate-400">Demo: admin@playplex.tv / admin123</p>
+            </div>
+          </div>
+        `;
+      }
+
+      const statusBadge =
+        fbStatus === 'connected'
+          ? '<span class="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-[11px] text-emerald-300">Firebase Connected</span>'
+          : `<span class="rounded-full border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] text-slate-300">Local Fallback (${escapeHtml(fbError || fbStatus)})</span>`;
+
+      let content = '';
+      if (ui.adminTab === 'live') {
+        const editingCh = store.channels.find((c) => c.id === ui.editingChannelId) || null;
+        content = `
+          <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+            <form id="admin-add-ch-form" class="xl:col-span-2 rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-4">
+              <div class="flex flex-wrap justify-between items-center gap-2">
+                <h2 class="font-semibold text-white">Add Live TV / M3U / M3U8</h2>
+                <label class="cursor-pointer rounded-xl border border-indigo-500/40 bg-indigo-500/15 px-3 py-1.5 text-xs text-indigo-200">
+                  Upload .m3u/.m3u8
+                  <input id="admin-m3u-upload" type="file" accept=".m3u,.m3u8,text/plain" class="hidden" />
+                </label>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input name="name" placeholder="Channel Name" class="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
+                <input name="group" value="Live TV" placeholder="Group (Sports, Kids)" class="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
+                <input name="url" required placeholder="Stream / M3U8 URL" class="sm:col-span-2 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-950/70 p-3">
+                <div class="flex items-center gap-3">
+                  ${ui.chLogoDataUrl ? `<img src="${escapeHtml(ui.chLogoDataUrl)}" class="h-9 w-9 rounded-lg object-cover border border-slate-700" />` : '<div class="h-9 w-9 rounded-lg bg-slate-800 flex items-center justify-center text-[10px] text-slate-400">LOGO</div>'}
+                  <div class="text-xs">
+                    <div class="font-medium text-white">Local Channel Logo</div>
+                    <div class="text-slate-400">${ui.chLogoDataUrl ? 'Loaded from local file' : 'Optional PNG/JPG/SVG upload'}</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <label class="cursor-pointer rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700">
+                    Choose Logo
+                    <input id="admin-ch-logo-upload" type="file" accept="image/*" class="hidden" />
+                  </label>
+                  ${ui.chLogoDataUrl ? '<button type="button" data-action="clear-ch-logo" class="text-xs text-rose-400">Clear</button>' : ''}
+                </div>
+              </div>
+              <div class="space-y-1.5">
+                <div class="text-xs text-slate-400">Channel-Specific Package Assignments</div>
+                <div class="flex flex-wrap gap-2">
+                  ${store.packages.map((p) => {
+                    const checked = ui.chPkgIds.includes(p.id);
+                    return `
+                      <label class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs cursor-pointer">
+                        <input type="checkbox" data-action="toggle-ch-pkg" data-id="${p.id}" ${checked ? 'checked' : ''} class="accent-amber-500" />
+                        ${escapeHtml(p.name)}
+                      </label>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+              <button type="submit" class="rounded-xl bg-amber-600 px-4 py-2 text-xs font-semibold text-white">Add Channel</button>
+
+              ${editingCh ? `
+                <div id="admin-edit-ch-box" data-id="${editingCh.id}" class="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-3">
+                  <div class="flex items-center justify-between">
+                    <div class="text-xs font-semibold text-amber-200">Editing Stream: ${escapeHtml(editingCh.name)}</div>
+                    <button type="button" data-action="cancel-edit-ch" class="text-xs text-slate-300">Cancel</button>
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input id="edit-ch-name" value="${escapeHtml(editingCh.name)}" placeholder="Channel Name" class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white" />
+                    <input id="edit-ch-group" value="${escapeHtml(editingCh.group)}" placeholder="Group" class="rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white" />
+                    <input id="edit-ch-url" value="${escapeHtml(editingCh.url)}" placeholder="Stream URL" class="sm:col-span-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white" />
+                  </div>
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <label class="cursor-pointer rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-200">
+                      Replace Local Logo
+                      <input id="admin-edit-ch-logo" type="file" accept="image/*" class="hidden" />
+                    </label>
+                    <button type="button" data-action="save-edit-ch" data-id="${editingCh.id}" class="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white">Save Stream Changes</button>
+                  </div>
+                </div>
+              ` : ''}
+
+              <div class="pt-3 border-t border-slate-800 space-y-2 max-h-72 overflow-y-auto">
+                ${store.channels.map((ch) => `
+                  <div class="flex flex-wrap justify-between items-center gap-2 rounded-xl bg-slate-950/70 px-3 py-2 text-xs">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      ${ch.logoUrl ? `<img src="${escapeHtml(ch.logoUrl)}" class="h-7 w-7 rounded object-cover border border-slate-700 shrink-0" />` : '<div class="h-7 w-7 rounded bg-slate-800 flex items-center justify-center text-[10px] text-slate-400 shrink-0">TV</div>'}
+                      <div class="truncate">
+                        <strong class="text-white">${escapeHtml(ch.name)}</strong>
+                        <span class="text-slate-400">(${escapeHtml(ch.group)} • ${(ch.packageIds || []).length} pkg)</span>
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                      <button type="button" data-action="admin-edit-ch" data-id="${ch.id}" class="text-amber-300 hover:underline">Edit Link</button>
+                      <button type="button" data-action="admin-del-ch" data-id="${ch.id}" class="text-rose-400">Delete</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </form>
+            <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-3 h-fit">
+              <div class="flex justify-between items-center">
+                <h3 class="font-semibold text-white text-sm">Playback Logo</h3>
+                <input type="checkbox" id="admin-logo-enabled" ${store.playbackLogo.enabled ? 'checked' : ''} class="accent-amber-500" />
+              </div>
+              <input id="admin-logo-text" value="${escapeHtml(store.playbackLogo.text)}" placeholder="Watermark Text" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white" />
+              <input id="admin-logo-url" value="${escapeHtml(store.playbackLogo.url)}" placeholder="Logo Image URL" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white" />
+              <select id="admin-logo-pos" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white">
+                <option value="top-right" ${store.playbackLogo.position === 'top-right' ? 'selected' : ''}>Top Right</option>
+                <option value="top-left" ${store.playbackLogo.position === 'top-left' ? 'selected' : ''}>Top Left</option>
+                <option value="bottom-right" ${store.playbackLogo.position === 'bottom-right' ? 'selected' : ''}>Bottom Right</option>
+                <option value="bottom-left" ${store.playbackLogo.position === 'bottom-left' ? 'selected' : ''}>Bottom Left</option>
+              </select>
+              <button type="button" data-action="save-logo" class="w-full rounded-xl bg-amber-600 py-2 text-xs font-semibold text-white">Save Logo</button>
+            </div>
+          </div>
+        `;
+      } else if (ui.adminTab === 'packages') {
+        content = `
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <form id="admin-add-pkg-form" class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 space-y-4">
+              <h3 class="font-semibold text-white">Create Package</h3>
+              <input name="name" required placeholder="Package Name" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
+              <label class="flex items-center gap-2 text-xs text-emerald-300">
+                <input type="checkbox" name="isTrial" id="admin-pkg-trial" ${ui.pkgIsTrial ? 'checked' : ''} class="accent-emerald-500" />
+                Free Trial (0 price, 1d → next 2d)
+              </label>
+              <div class="grid grid-cols-2 gap-3">
+                <input name="price" type="number" step="0.01" value="19.99" class="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
+                <input name="days" type="number" value="30" class="rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Device Limit (Concurrent Slots)</label>
+                <input name="maxDevices" type="number" min="1" max="20" value="2" class="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white" />
+              </div>
+              <button type="submit" class="w-full rounded-xl bg-amber-600 py-2 text-xs font-semibold text-white">Save Package</button>
+            </form>
+            <div class="lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              ${store.packages.map((p) => `
+                <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 space-y-1">
+                  <div class="flex justify-between font-semibold text-white text-sm">
+                    <span>${escapeHtml(p.name)}</span>
+                    <span class="${p.isFreeTrial ? 'text-emerald-400' : 'text-amber-300'}">${p.isFreeTrial ? '$0 Trial' : '$' + p.price}</span>
+                  </div>
+                  <p class="text-xs text-slate-400">${escapeHtml(p.description)}</p>
+                  <div class="text-[11px] text-indigo-300 pt-1">Device Limit: ${p.maxDevices || 2} slot(s)</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      } else if (ui.adminTab === 'gateways') {
+        content = `
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            ${store.gateways.map((g) => `
+              <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-5 flex items-center justify-between">
+                <div>
+                  <div class="font-semibold text-white text-sm">${escapeHtml(g.name)} (${escapeHtml(g.label)})</div>
+                  <div class="text-xs font-mono text-slate-400 mt-1">${escapeHtml(g.key)}</div>
+                </div>
+                <button data-action="toggle-gw" data-id="${g.id}" class="rounded-xl px-3.5 py-1.5 text-xs font-medium ${g.enabled ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}">${g.enabled ? 'Enabled' : 'Disabled'}</button>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      } else if (ui.adminTab === 'users') {
+        const users = store.users.filter((u) => !ui.userSearch || u.username.toLowerCase().includes(ui.userSearch) || u.email.toLowerCase().includes(ui.userSearch) || u.ip.includes(ui.userSearch));
+        content = `
+          <div class="rounded-2xl border border-slate-800 bg-slate-900/70 overflow-hidden">
+            <div class="p-4 border-b border-slate-800 flex justify-between items-center gap-3">
+              <h3 class="font-semibold text-white">Users &amp; Free Trial Management</h3>
+              <input id="admin-user-search" value="${escapeHtml(ui.userSearch)}" placeholder="Search user/IP..." class="rounded-xl border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-white" />
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-xs">
+                <thead class="bg-slate-950/60 text-slate-400">
+                  <tr>
+                    <th class="py-3 px-4">User / IP</th>
+                    <th class="py-3 px-4">Package &amp; Devices</th>
+                    <th class="py-3 px-4">Expires</th>
+                    <th class="py-3 px-4 text-right">Controls</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800/70">
+                  ${users.map((u) => {
+                    const pkg = store.packages.find((p) => p.id === u.packageId) || store.packages[0];
+                    const maxDev = pkg?.maxDevices || 2;
+                    const devs = u.activeDevices || [];
+                    return `
+                    <tr>
+                      <td class="py-3 px-4 align-top">
+                        <div class="font-medium text-white">${escapeHtml(u.username)}</div>
+                        <div class="text-slate-400 font-mono">${escapeHtml(u.ip)}</div>
+                      </td>
+                      <td class="py-3 px-4 align-top space-y-2">
+                        <select data-action="admin-user-pkg" data-id="${u.id}" class="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-white">
+                          ${store.packages.map((p) => `<option value="${p.id}" ${u.packageId === p.id ? 'selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
+                        </select>
+                        <div class="text-[11px] ${devs.length >= maxDev ? 'text-amber-300' : 'text-emerald-300'}">
+                          Slots: ${devs.length}/${maxDev} active
+                        </div>
+                        <div class="space-y-1">
+                          ${devs.map((d) => `
+                            <div class="flex items-center justify-between gap-2 rounded bg-slate-950/80 border border-slate-800 px-2 py-1 text-[11px]">
+                              <span class="truncate text-slate-300">${escapeHtml(d.name)} <span class="font-mono text-slate-500">(${escapeHtml(d.ip)})</span></span>
+                              <button type="button" data-action="remove-device" data-user-id="${u.id}" data-dev-id="${d.id}" class="text-rose-400 hover:underline shrink-0">Remove</button>
+                            </div>
+                          `).join('')}
+                        </div>
+                      </td>
+                      <td class="py-3 px-4 align-top text-slate-300">${formatDateTime(u.expiresAt)}</td>
+                      <td class="py-3 px-4 align-top text-right space-x-1 whitespace-nowrap">
+                        <button data-action="admin-trial" data-id="${u.id}" class="rounded-lg bg-emerald-500/20 text-emerald-300 px-2.5 py-1">+${u.trialUsedCount === 0 ? 1 : 2}d Trial</button>
+                        <button data-action="admin-reset-trial" data-id="${u.id}" class="rounded-lg bg-slate-800 text-slate-200 px-2.5 py-1">Reset</button>
+                        <button data-action="admin-reactivate" data-id="${u.id}" class="rounded-lg bg-amber-500/20 text-amber-300 px-2.5 py-1">Reactivate</button>
+                      </td>
+                    </tr>
+                  `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      } else {
+        content = `
+          <div class="space-y-4">
+            <div class="flex justify-between items-center">
+              <h3 class="font-semibold text-white">IP Tracking &amp; Buffering Monitor</h3>
+              <button data-action="sample-telemetry" class="rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-medium text-white">Sample Telemetry</button>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${store.telemetry.map((t) => `
+                <div class="rounded-2xl border border-slate-800 bg-slate-900/70 p-4 text-xs space-y-1">
+                  <div class="flex justify-between font-semibold text-white">
+                    <span>${escapeHtml(t.username)} (${escapeHtml(t.ip)})</span>
+                    <span class="${t.connected ? 'text-emerald-400' : 'text-slate-400'}">${t.connected ? 'Connected' : 'Idle'}</span>
+                  </div>
+                  <div class="text-slate-400">${escapeHtml(t.device)} • Stream: ${escapeHtml(t.stream)}</div>
+                  <div class="text-indigo-300">Buffer: ${t.bufferPct}% • Latency: ${t.latencyMs}ms</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="min-h-screen flex flex-col lg:flex-row">
+          <aside class="w-full lg:w-64 shrink-0 border-b lg:border-b-0 lg:border-r border-slate-800 bg-slate-900/80 flex flex-col">
+            <div class="p-4 border-b border-slate-800 space-y-2">
+              <div class="font-bold text-sm text-white">Playplex Admin</div>
+              ${statusBadge}
+            </div>
+            <nav class="p-2 flex lg:flex-col gap-1 overflow-x-auto no-scrollbar">
+              ${[
+                ['live', 'Live TV & M3U'],
+                ['packages', 'Packages & Trials'],
+                ['gateways', 'Payment Gateways'],
+                ['users', 'Users & Trials'],
+                ['telemetry', 'IP & Buffering'],
+              ].map(([id, label]) => `
+                <button data-action="admin-tab" data-tab="${id}" class="text-left px-3 py-2.5 rounded-xl text-xs font-medium whitespace-nowrap ${ui.adminTab === id ? 'bg-amber-600 text-white' : 'text-slate-400 hover:bg-slate-800'}">${label}</button>
+              `).join('')}
+            </nav>
+            <div class="hidden lg:block mt-auto p-3 border-t border-slate-800">
+              <button data-action="admin-logout" class="w-full rounded-xl border border-rose-500/30 bg-rose-500/10 py-2 text-xs text-rose-300">Admin Logout</button>
+            </div>
+          </aside>
+          <main class="flex-1 p-4 sm:p-6 space-y-6">${content}</main>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // MAIN RENDER & EVENT DELEGATION
+    // =========================================================================
+    function render() {
+      const root = document.getElementById('app');
+      root.innerHTML = ui.route === 'admin' ? renderAdmin() : renderCustomer();
+    }
+
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      const action = btn.dataset.action;
+
+      if (action === 'cust-auth-mode') { ui.authMode = btn.dataset.mode; render(); }
+      if (action === 'demo-cust') {
+        store.customerSession = { loggedIn: true, userId: btn.dataset.id, activeProfileId: null, isGuest: false };
+        saveLocal();
+        ui.view = 'profiles';
+        render();
+      }
+      if (action === 'cust-view') { ui.view = btn.dataset.view; render(); }
+      if (action === 'watch-tab') { ui.watchTab = btn.dataset.tab; render(); }
+      if (action === 'pick-avatar') { ui.kidsAvatar = btn.dataset.av; render(); }
+      if (action === 'select-profile') {
+        store.customerSession.activeProfileId = btn.dataset.id;
+        store.customerSession.isGuest = false;
+        saveLocal();
+        ui.view = 'watch';
+        render();
+      }
+      if (action === 'enter-guest') {
+        store.customerSession.activeProfileId = null;
+        store.customerSession.isGuest = true;
+        saveLocal();
+        ui.view = 'watch';
+        render();
+      }
+      if (action === 'cust-logout') {
+        ui.activeMedia = null;
+        ui.landscapeMode = false;
+        store.customerSession = { loggedIn: false, userId: null, activeProfileId: null, isGuest: false };
+        saveLocal();
+        showToast('info', 'Signed out successfully.');
+        render();
+      }
+      if (action === 'play-media') {
+        const user = store.users.find((u) => u.id === store.customerSession.userId);
+        if (!user || isExpiredIso(user.expiresAt)) {
+          showToast('error', 'Your package has expired. Buy a package or activate a Free Trial.');
+          ui.view = 'profile-page';
+          return render();
+        }
+        const item = btn.dataset.kind === 'live'
+          ? store.channels.find((c) => c.id === btn.dataset.id)
+          : store.movies.find((m) => m.id === btn.dataset.id);
+        if (!item) return;
+        ui.activeMedia = { kind: btn.dataset.kind, item };
+        if (ui.autoLandscape) ui.landscapeMode = true;
+        render();
+      }
+      if (action === 'toggle-landscape') { ui.landscapeMode = !ui.landscapeMode; render(); }
+      if (action === 'stop-media') { ui.activeMedia = null; ui.landscapeMode = false; render(); }
+      if (action === 'buy-package') {
+        const user = store.users.find((u) => u.id === store.customerSession.userId);
+        const pkg = store.packages.find((p) => p.id === btn.dataset.id);
+        if (!user || !pkg) return;
+        const isTrial = Boolean(pkg.isFreeTrial || pkg.price === 0);
+        const days = isTrial ? (user.trialUsedCount === 0 ? 1 : 2) : pkg.validityDays;
+        const nextUsers = store.users.map((u) =>
+          u.id === user.id
+            ? { ...u, packageId: pkg.id, expiresAt: isoPlus(days, 0), status: 'Active', trialUsedCount: isTrial ? u.trialUsedCount + 1 : u.trialUsedCount }
+            : u
+        );
+        updateStore('users', nextUsers);
+        showToast('success', isTrial ? `Activated ${days}-Day Free Trial ($0)!` : `Purchased "${pkg.name}"! Playback unlocked.`);
+      }
+      // Admin actions
+      if (action === 'admin-tab') { ui.adminTab = btn.dataset.tab; render(); }
+      if (action === 'admin-logout') { store.adminSession.loggedIn = false; saveLocal(); render(); }
+      if (action === 'toggle-ch-pkg') {
+        const id = btn.dataset.id;
+        ui.chPkgIds = ui.chPkgIds.includes(id) ? ui.chPkgIds.filter((x) => x !== id) : [...ui.chPkgIds, id];
+      }
+      if (action === 'clear-ch-logo') { ui.chLogoDataUrl = ''; render(); }
+      if (action === 'admin-edit-ch') { ui.editingChannelId = btn.dataset.id; render(); }
+      if (action === 'cancel-edit-ch') { ui.editingChannelId = null; render(); }
+      if (action === 'save-edit-ch') {
+        const id = btn.dataset.id;
+        const name = document.getElementById('edit-ch-name')?.value.trim() || 'Channel';
+        const group = document.getElementById('edit-ch-group')?.value.trim() || 'Live TV';
+        const url = document.getElementById('edit-ch-url')?.value.trim() || '';
+        if (!url) return showToast('error', 'Stream URL cannot be empty.');
+        updateStore('channels', store.channels.map((c) => (c.id === id ? { ...c, name, group, url, isKids: group.toLowerCase().includes('kid') } : c)));
+        ui.editingChannelId = null;
+        showToast('success', `Updated stream link for "${name}".`);
+      }
+      if (action === 'remove-device') {
+        const userId = btn.dataset.userId;
+        const devId = btn.dataset.devId;
+        updateStore('users', store.users.map((u) => {
+          if (u.id !== userId) return u;
+          const remaining = (u.activeDevices || []).filter((d) => d.id !== devId);
+          return { ...u, activeDevices: remaining, device: remaining[0]?.name || 'Slot Freed' };
+        }));
+        showToast('success', 'Device removed — slot freed so the user can log back in.');
+      }
+      if (action === 'admin-del-ch') {
+        updateStore('channels', store.channels.filter((c) => c.id !== btn.dataset.id));
+        showToast('info', 'Channel deleted.');
+      }
+      if (action === 'save-logo') {
+        updateStore('playbackLogo', {
+          enabled: document.getElementById('admin-logo-enabled').checked,
+          text: document.getElementById('admin-logo-text').value.trim(),
+          url: document.getElementById('admin-logo-url').value.trim(),
+          position: document.getElementById('admin-logo-pos').value,
+          opacity: 0.85,
+        });
+        showToast('success', 'Playback logo saved & synced.');
+      }
+      if (action === 'toggle-gw') {
+        updateStore('gateways', store.gateways.map((g) => (g.id === btn.dataset.id ? { ...g, enabled: !g.enabled } : g)));
+      }
+      if (action === 'admin-trial') {
+        updateStore('users', store.users.map((u) => {
+          if (u.id !== btn.dataset.id) return u;
+          const days = u.trialUsedCount === 0 ? 1 : 2;
+          return { ...u, packageId: 'pkg-trial', expiresAt: isoPlus(days, 0), trialUsedCount: u.trialUsedCount + 1, status: 'Active' };
+        }));
+        showToast('success', 'Trial activated (1d → 2d rule).');
+      }
+      if (action === 'admin-reset-trial') {
+        updateStore('users', store.users.map((u) => (u.id === btn.dataset.id ? { ...u, trialUsedCount: 0 } : u)));
+        showToast('info', 'Trial reset to 1 day.');
+      }
+      if (e.target.id === 'admin-ch-logo-upload') {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          ui.chLogoDataUrl = String(ev.target?.result || '');
+          showToast('success', `Loaded local logo "${file.name}".`);
+          render();
+        };
+        reader.readAsDataURL(file);
+      }
+      if (e.target.id === 'admin-edit-ch-logo') {
+        const file = e.target.files?.[0];
+        const id = ui.editingChannelId;
+        if (!file || !id) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const logoUrl = String(ev.target?.result || '');
+          updateStore('channels', store.channels.map((c) => (c.id === id ? { ...c, logoUrl } : c)));
+          showToast('success', 'Channel logo updated.');
+        };
+        reader.readAsDataURL(file);
+      }
+      if (e.target.id === 'admin-m3u-upload') {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const parsed = parseM3U(String(ev.target?.result || ''), ['pkg-trial'], `File: ${file.name}`);
+          if (parsed.length) {
+            updateStore('channels', [...parsed, ...store.channels]);
+            showToast('success', `Imported ${parsed.length} channels from ${file.name}.`);
+          }
+        };
+        reader.readAsText(file);
+      }
+    });
+
+    document.addEventListener('input', (e) => {
+      if (e.target.id === 'admin-user-search') {
+        ui.userSearch = e.target.value.toLowerCase();
+        render();
+        const el = document.getElementById('admin-user-search');
+        if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+      }
+    });
+
+    document.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+
+      if (e.target.id === 'cust-auth-form') {
+        const email = String(fd.get('email') || '').trim().toLowerCase();
+        const pass = String(fd.get('password') || '');
+        if (ui.authMode === 'login') {
+          const found = store.users.find((u) => u.email.toLowerCase() === email && u.password === pass);
+          if (!found) return showToast('error', 'Invalid credentials. Try alex@example.com / demo123');
+          store.customerSession = { loggedIn: true, userId: found.id, activeProfileId: null, isGuest: false };
+          saveLocal();
+          ui.view = 'profiles';
+          render();
+        } else {
+          const username = String(fd.get('username') || 'user').trim();
+          const newUser = {
+            id: `usr-${Date.now()}`,
+            username,
+            email,
+            password: pass,
+            packageId: 'pkg-trial',
+            expiresAt: isoPlus(1, 0),
+            trialUsedCount: 1,
+            ip: `192.0.2.${Math.floor(Math.random() * 200) + 10}`,
+            device: 'ExoPlayer Mobile WebView',
+            status: 'Active',
+            profiles: [{ id: `prof-${Date.now()}`, name: username, isKids: false, avatar: '🧑🏽‍💻', ageRating: '18+', pin: '' }],
+            watchHistory: [],
+          };
+          updateStore('users', [newUser, ...store.users]);
+          store.customerSession = { loggedIn: true, userId: newUser.id, activeProfileId: null, isGuest: false };
+          saveLocal();
+          ui.view = 'profiles';
+          showToast('success', 'Account created! 1-Day Free Trial activated.');
+          render();
+        }
+      }
+
+      if (e.target.id === 'kids-create-form') {
+        const user = store.users.find((u) => u.id === store.customerSession.userId);
+        if (!user) return;
+        const created = {
+          id: `prof-kids-${Date.now()}`,
+          name: String(fd.get('kidsName')).trim(),
+          isKids: true,
+          avatar: ui.kidsAvatar,
+          ageRating: String(fd.get('kidsAge')),
+          pin: String(fd.get('kidsPin') || '').trim(),
+        };
+        const manualSelect = Boolean(fd.get('manualSelect'));
+        updateStore('users', store.users.map((u) => (u.id === user.id ? { ...u, profiles: [...u.profiles, created] } : u)));
+        if (manualSelect) {
+          store.customerSession.activeProfileId = created.id;
+          store.customerSession.isGuest = false;
+          saveLocal();
+          ui.view = 'watch';
+        } else {
+          ui.view = 'profiles';
+        }
+        showToast('success', `Kids profile "${created.name}" created.`);
+        render();
+      }
+
+      if (e.target.id === 'admin-login-form') {
+        const email = String(fd.get('email')).trim().toLowerCase();
+        const pass = String(fd.get('password'));
+        if (email === 'admin@playplex.tv' && pass === 'admin123') {
+          store.adminSession = { loggedIn: true, email };
+          saveLocal();
+          showToast('success', 'Welcome to Playplex Admin Dashboard.');
+          render();
+        } else {
+          showToast('error', 'Invalid admin credentials.');
+        }
+      }
+
+      if (e.target.id === 'admin-add-ch-form') {
+        const url = String(fd.get('url')).trim();
+        const group = String(fd.get('group') || 'Live TV').trim();
+        const added = {
+          id: `ch-${Date.now()}`,
+          name: String(fd.get('name')).trim() || `Channel ${store.channels.length + 1}`,
+          group,
+          isKids: group.toLowerCase().includes('kid'),
+          logoUrl: ui.chLogoDataUrl || '',
+          url,
+          bitrate: '5.2 Mbps',
+          packageIds: ui.chPkgIds.length ? [...ui.chPkgIds] : ['pkg-trial'],
+          sourceType: url.toLowerCase().includes('.m3u8') ? 'M3U8 URL' : 'M3U URL',
+        };
+        ui.chLogoDataUrl = '';
+        updateStore('channels', [added, ...store.channels]);
+        showToast('success', `Channel "${added.name}" added.`);
+      }
+
+      if (e.target.id === 'admin-add-pkg-form') {
+        const isTrial = Boolean(fd.get('isTrial'));
+        const days = isTrial ? 1 : Math.max(1, Number(fd.get('days')) || 30);
+        const maxDevices = Math.max(1, Number(fd.get('maxDevices')) || 2);
+        const created = {
+          id: `pkg-${Date.now()}`,
+          name: String(fd.get('name')).trim(),
+          price: isTrial ? 0 : Math.max(0, parseFloat(fd.get('price')) || 0),
+          validityDays: days,
+          maxDevices,
+          isFreeTrial: isTrial,
+          description: isTrial ? '0 price, no payment. 1st: 1 Day, next/reset: 2 Days.' : `Valid for ${days} day(s) • ${maxDevices} devices.`,
+        };
+        updateStore('packages', [created, ...store.packages]);
+        showToast('success', `Package "${created.name}" created (${maxDevices} device slots).`);
+      }
+    });
+
+    window.addEventListener('hashchange', () => {
+      ui.route = getHashRoute();
+      render();
+    });
+
+    // Live countdown update without full re-render
+    setInterval(() => {
+      const el = document.getElementById('header-countdown');
+      if (!el) return;
+      const user = store.users.find((u) => u.id === store.customerSession.userId);
+      if (!user) return;
+      el.textContent = isExpiredIso(user.expiresAt) ? 'EXPIRED • BUY' : formatCountdown(user.expiresAt);
+    }, 1000);
+
+    if (!window.location.hash) window.location.hash = '#/customer';
+    render();
+    initFirebase();
+  </script>
+</body>
+</html>
