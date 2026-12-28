@@ -1,0 +1,2225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#070a12" />
+  <title>Playplex — Streaming & Admin Suite</title>
+  <style>
+    :root {
+      --bg-canvas: #070a12;
+      --bg-surface: #0e1424;
+      --bg-elevated: #141c31;
+      --bg-input: #0a0f1d;
+      --border-subtle: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(148, 163, 184, 0.3);
+      --text-primary: #f8fafc;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --indigo: #6366f1;
+      --indigo-hover: #4f46e5;
+      --indigo-soft: rgba(99, 102, 241, 0.16);
+      --indigo-border: rgba(99, 102, 241, 0.42);
+      --emerald: #10b981;
+      --emerald-soft: rgba(16, 185, 129, 0.16);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.16);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.18);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-pill: 999px;
+      --shadow-card: 0 10px 28px rgba(0, 0, 0, 0.38);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; min-height: 100%;
+      background: radial-gradient(circle at 20% 0%, #111a33 0%, var(--bg-canvas) 55%);
+      color: var(--text-primary);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+    }
+    a { color: #a5b4fc; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    .min-h-screen { min-height: 100vh; }
+    .flex { display: flex; }
+    .flex-col { flex-direction: column; }
+    .flex-1 { flex: 1 1 auto; }
+    .flex-wrap { flex-wrap: wrap; }
+    .items-center { align-items: center; }
+    .items-start { align-items: flex-start; }
+    .justify-between { justify-content: space-between; }
+    .justify-center { justify-content: center; }
+    .gap-1 { gap: 4px; }
+    .gap-2 { gap: 8px; }
+    .gap-3 { gap: 12px; }
+    .gap-4 { gap: 16px; }
+    .space-y-2 > * + * { margin-top: 8px; }
+    .space-y-3 > * + * { margin-top: 12px; }
+    .space-y-4 > * + * { margin-top: 16px; }
+    .min-w-0 { min-width: 0; }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .text-center { text-align: center; }
+    .text-xs { font-size: 11.5px; line-height: 1.4; }
+    .text-sm { font-size: 13.5px; line-height: 1.45; }
+    .text-lg { font-size: 18px; line-height: 1.3; }
+    .text-xl { font-size: 22px; line-height: 1.25; }
+    .font-semibold { font-weight: 600; }
+    .font-bold { font-weight: 700; }
+    .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .text-muted { color: var(--text-muted); }
+    .text-secondary { color: var(--text-secondary); }
+    .text-amber { color: #fbbf24; }
+    .text-emerald { color: #34d399; }
+    .text-danger { color: #f87171; }
+
+    .grid { display: grid; }
+    .grid-cols-1 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
+    .grid-cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    @media (min-width: 640px) {
+      .sm-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .sm-grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+    @media (min-width: 1024px) {
+      .lg-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+
+    .app-header {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(7, 10, 18, 0.92); backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border-subtle); padding: 12px 16px;
+    }
+    .app-header-inner {
+      max-width: 1240px; margin: 0 auto; display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .main-pad { max-width: 1240px; width: 100%; margin: 0 auto; padding: 16px; }
+    .customer-main-pad { padding-bottom: 88px; }
+
+    .card {
+      background: var(--bg-surface); border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg); padding: 16px; box-shadow: var(--shadow-card);
+    }
+    .card-elevated {
+      background: var(--bg-elevated); border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md); padding: 14px;
+    }
+    .auth-shell {
+      min-height: 100vh; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; padding: 20px 16px;
+    }
+    .auth-card {
+      width: 100%; max-width: 440px; background: var(--bg-surface);
+      border: 1px solid var(--border-strong); border-radius: var(--radius-lg);
+      padding: 22px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+
+    .label { display: block; font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 5px; }
+    .input, .select, .textarea {
+      width: 100%; background: var(--bg-input); color: var(--text-primary);
+      border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
+      padding: 10px 12px; font-size: 13.5px; outline: none; transition: border-color 0.15s ease;
+    }
+    .input:focus, .select:focus, .textarea:focus { border-color: var(--indigo); }
+    .input-sm, .select-sm { padding: 7px 10px; font-size: 12.5px; border-radius: var(--radius-sm); }
+    .textarea { min-height: 96px; resize: vertical; font-family: inherit; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      border: 1px solid transparent; border-radius: var(--radius-md);
+      font-weight: 600; font-size: 13px; padding: 9px 14px; cursor: pointer;
+      color: var(--text-primary); background: var(--bg-elevated); white-space: nowrap;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-block { width: 100%; }
+    .btn-sm { padding: 7px 11px; font-size: 12px; border-radius: var(--radius-sm); }
+    .btn-xs { padding: 5px 9px; font-size: 11.5px; border-radius: var(--radius-sm); }
+    .btn-indigo { background: var(--indigo); border-color: var(--indigo); color: #fff; }
+    .btn-emerald { background: var(--emerald); border-color: var(--emerald); color: #042f2e; }
+    .btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+    .btn-danger-soft { background: var(--danger-soft); border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; }
+    .btn-amber-soft { background: var(--amber-soft); border-color: rgba(245, 158, 11, 0.45); color: #fcd34d; }
+    .btn-outline { background: transparent; border-color: var(--border-strong); color: var(--text-secondary); }
+    .btn-ghost { background: rgba(255, 255, 255, 0.04); border-color: transparent; color: var(--text-secondary); }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px;
+      border-radius: var(--radius-pill); font-size: 11px; font-weight: 600; border: 1px solid transparent;
+    }
+    .badge-indigo { background: var(--indigo-soft); border-color: var(--indigo-border); color: #c7d2fe; }
+    .badge-emerald { background: var(--emerald-soft); border-color: rgba(16, 185, 129, 0.4); color: #6ee7b7; }
+    .badge-amber { background: var(--amber-soft); border-color: rgba(245, 158, 11, 0.4); color: #fcd34d; }
+    .badge-danger { background: var(--danger-soft); border-color: rgba(239, 68, 68, 0.42); color: #fca5a5; }
+
+    .seg-tabs {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px;
+      padding: 4px; border-radius: var(--radius-md); background: var(--bg-input); border: 1px solid var(--border-subtle);
+    }
+    .seg-btn { border: 0; border-radius: var(--radius-sm); padding: 8px 10px; font-size: 12.5px; font-weight: 600; color: var(--text-muted); background: transparent; cursor: pointer; }
+    .seg-btn.active { background: var(--indigo); color: #fff; }
+    .seg-btn.active-emerald { background: var(--emerald); color: #042f2e; }
+    .seg-btn.active-amber { background: var(--amber); color: #1f1300; }
+
+    .ch-logo { width: 42px; height: 42px; object-fit: contain; background: #070a12; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 3px; flex-shrink: 0; }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border-subtle); vertical-align: middle; }
+    th { background: var(--bg-elevated); color: var(--text-secondary); font-weight: 600; }
+    tr:last-child td { border-bottom: 0; }
+
+    /* Immersive Fullscreen Player with Auto-Hiding Overlay Controls */
+    .player-fullscreen-shell {
+      position: fixed; inset: 0; z-index: 95; background: #000;
+      display: flex; flex-direction: column; justify-content: center;
+    }
+    .player-stage {
+      position: relative; width: 100%; height: 100%;
+      background: #000; display: flex; align-items: center; justify-content: center;
+    }
+    .player-stage video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+    .player-overlay-bar {
+      position: absolute; top: 0; left: 0; right: 0; z-index: 10;
+      padding: 12px 16px;
+      background: linear-gradient(to bottom, rgba(5, 7, 13, 0.92), rgba(5, 7, 13, 0));
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      transition: opacity 0.28s ease, transform 0.28s ease;
+    }
+    .player-overlay-bar.hidden-ui {
+      opacity: 0; pointer-events: none; transform: translateY(-100%);
+    }
+    .player-overlay-hint {
+      position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
+      z-index: 9; padding: 6px 12px; border-radius: 999px;
+      background: rgba(7, 10, 18, 0.72); border: 1px solid var(--border-subtle);
+      color: var(--text-secondary); font-size: 11px; pointer-events: none;
+      transition: opacity 0.28s ease;
+    }
+    .player-overlay-hint.hidden-ui { opacity: 0; }
+    .player-error-bar {
+      position: absolute; bottom: 0; left: 0; right: 0; z-index: 11;
+      padding: 10px 14px; background: rgba(36, 11, 18, 0.94);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+    }
+
+    .mobile-bottom-nav {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 45;
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+      padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+      background: rgba(7, 10, 18, 0.96); backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border-subtle);
+    }
+    .mobile-nav-btn { padding: 10px 8px; border-radius: var(--radius-md); border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-secondary); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+    .mobile-nav-btn.active { background: var(--indigo-soft); border-color: var(--indigo-border); color: #fff; }
+    .mobile-nav-btn.logout { background: var(--danger-soft); border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; }
+
+    .toast-host { position: fixed; top: 68px; right: 16px; z-index: 120; display: flex; flex-direction: column; gap: 8px; max-width: 360px; pointer-events: none; }
+    .toast-item { padding: 10px 14px; border-radius: var(--radius-md); font-size: 12.5px; font-weight: 600; border: 1px solid var(--border-strong); background: var(--bg-elevated); color: #fff; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); }
+    .toast-success { border-color: rgba(16, 185, 129, 0.55); background: #06281e; color: #a7f3d0; }
+    .toast-error { border-color: rgba(239, 68, 68, 0.6); background: #2d0b10; color: #fecaca; }
+    .toast-info { border-color: var(--indigo-border); background: #101836; color: #c7d2fe; }
+
+    .modal-backdrop { position: fixed; inset: 0; z-index: 100; background: rgba(2, 5, 12, 0.78); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .modal-card { width: 100%; max-width: 640px; max-height: 88vh; overflow-y: auto; background: var(--bg-surface); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); padding: 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65); }
+    .checklist-box { max-height: 190px; overflow-y: auto; background: var(--bg-input); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 8px 10px; }
+    .check-row { display: flex; align-items: center; gap: 6px; padding: 3px 2px; font-size: 12px; cursor: pointer; }
+    .pkg-pill-check {
+      display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px;
+      border-radius: 6px; background: var(--bg-input); border: 1px solid var(--border-subtle);
+      font-size: 11px; cursor: pointer; margin: 2px;
+    }
+    .pkg-pill-check.assigned { border-color: var(--emerald); background: var(--emerald-soft); color: #a7f3d0; }
+    .monitor-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--emerald); margin-right: 5px; }
+    .ch-grid-small { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    @media (min-width: 768px) { .ch-grid-small { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    .ch-grid-big { display: grid; grid-template-columns: repeat(1, minmax(0, 1fr)); gap: 14px; }
+    @media (min-width: 768px) { .ch-grid-big { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .bg-sync-banner {
+      position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 42;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 9px 14px; border-radius: var(--radius-md);
+      background: rgba(10, 15, 29, 0.94); backdrop-filter: blur(10px);
+      border: 1px solid var(--border-strong); font-size: 12px; color: var(--text-secondary);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+    }
+    .bg-sync-banner.has-nav { bottom: 68px; }
+  </style>
+</head>
+<body>
+  <script>
+    (function () {
+      function showBootError(msg) {
+        try {
+          var app = document.getElementById('app');
+          if (!app) return;
+          app.innerHTML =
+            '<div class="auth-shell"><div class="auth-card space-y-3">' +
+            '<div class="flex items-center gap-2"><span class="font-bold text-lg">Playplex</span><span class="badge badge-danger">Boot Error</span></div>' +
+            '<div class="text-xs text-danger font-mono" style="white-space:pre-wrap;word-break:break-word;">' +
+            String(msg || 'Unknown startup error').replace(/[<>&]/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]; }) +
+            '</div>' +
+            '<button type="button" class="btn btn-sm btn-outline" onclick="location.reload()">Reload</button>' +
+            '</div></div>';
+        } catch (_e) {}
+      }
+      window.addEventListener('error', function (e) {
+        var detail = (e && e.message) ? (e.message + (e.filename ? (' @ ' + e.filename + ':' + e.lineno) : '')) : 'Script error';
+        showBootError(detail);
+      });
+      window.addEventListener('unhandledrejection', function (e) {
+        var r = e && e.reason;
+        showBootError('Promise rejection: ' + (r && r.message ? r.message : String(r || 'unknown')));
+      });
+    })();
+  </script>
+  <div id="app">
+    <div class="auth-shell">
+      <div class="auth-card space-y-4">
+        <div class="flex items-center gap-2">
+          <span class="font-bold text-lg">Playplex</span>
+          <span class="badge badge-indigo">Loading</span>
+        </div>
+        <div class="text-sm text-muted">Preparing Playplex Streaming &amp; Admin Suite...</div>
+      </div>
+    </div>
+  </div>
+  <div id="toast-host" class="toast-host" aria-live="polite"></div>
+
+  <script>
+    (function loadOptionalSdks() {
+      function injectScript(src) {
+        try {
+          var s = document.createElement('script');
+          s.src = src;
+          s.async = true;
+          s.onload = function () {
+            if (src.indexOf('firebase-firestore') !== -1 && typeof window.__playplexInitFirestore === 'function') {
+              window.__playplexInitFirestore();
+            }
+          };
+          document.head.appendChild(s);
+        } catch (_e) {}
+      }
+      injectScript('https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js');
+      injectScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
+      setTimeout(function () {
+        injectScript('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js');
+      }, 250);
+    })();
+  </script>
+
+  <script>
+    (function () {
+      'use strict';
+
+      var STORE_KEY = 'playplex_store_v1';
+      var CUSTOMER_SESSION_KEY = 'playplex_customer_session_v1';
+      var ADMIN_SESSION_KEY = 'playplex_admin_session_v1';
+      var DEVICE_ID_KEY = 'playplex_device_id_v1';
+      var BROADCAST_NAME = 'playplex_store_channel_v1';
+      var FIRESTORE_DOC_PATH = { collection: 'playplex_config', docId: 'store' };
+      var MAX_STREAM_BITRATE_BPS = 1000000; // 1 Mbps hard cap
+
+      var FIREBASE_CONFIG = {
+        apiKey: 'AIzaSyDemoPlayplexKey',
+        authDomain: 'playplax-3ea28.firebaseapp.com',
+        projectId: 'playplax-3ea28',
+        storageBucket: 'playplax-3ea28.appspot.com',
+        appId: '1:000000000000:web:playplex'
+      };
+
+      var SAMPLE_STREAM_URL = 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8';
+
+      var DEFAULT_PACKAGES = [
+        { id: 'pkg-trial', name: 'Free Trial', price: 0, isTrial: true, durationDays: 1, maxDevices: 1, description: '24-hour starter trial.', active: true, entitlementMode: 'all', allowedGroups: [], allowedChannelIds: [] },
+        { id: 'pkg-weekly', name: 'Weekly Live + Movies', price: 4.99, isTrial: false, durationDays: 7, maxDevices: 2, description: '7-day access to Live TV and Movies.', active: true, entitlementMode: 'all', allowedGroups: [], allowedChannelIds: [] },
+        { id: 'pkg-monthly', name: 'Monthly Pro', price: 12.99, isTrial: false, durationDays: 30, maxDevices: 4, description: 'Full access across devices.', active: true, entitlementMode: 'all', allowedGroups: [], allowedChannelIds: [] },
+        { id: 'pkg-annual', name: 'Annual VIP', price: 99.99, isTrial: false, durationDays: 365, maxDevices: 6, description: 'Year-round VIP access.', active: true, entitlementMode: 'all', allowedGroups: [], allowedChannelIds: [] }
+      ];
+
+      var DEFAULT_CHANNELS = [
+        { id: 'ch-news', name: 'Playplex News', group: 'News', bitrate: 'Auto', logoUrl: '', url: SAMPLE_STREAM_URL },
+        { id: 'ch-sports', name: 'Playplex Sports', group: 'Sports', bitrate: 'Auto', logoUrl: '', url: SAMPLE_STREAM_URL },
+        { id: 'ch-kids', name: 'Playplex Kids 24/7', group: 'Kids', bitrate: 'Auto', logoUrl: '', url: SAMPLE_STREAM_URL }
+      ];
+
+      var DEFAULT_MOVIES = [
+        { id: 'mov-1', title: 'Orbital Horizon', category: 'Sci-Fi', url: SAMPLE_STREAM_URL },
+        { id: 'mov-2', title: 'Midnight Express Cut', category: 'Action', url: SAMPLE_STREAM_URL }
+      ];
+
+      function sha256Fallback(str) {
+        try {
+          var h1 = 0x811c9dc5, h2 = 0x01000193, s = String(str || '');
+          for (var i = 0; i < s.length; i++) {
+            var c = s.charCodeAt(i);
+            h1 ^= c; h1 = Math.imul(h1, 0x01000193);
+            h2 ^= (c + i); h2 = Math.imul(h2, 0x85ebca6b);
+          }
+          return ('00000000' + (h1 >>> 0).toString(16)).slice(-8) + ('00000000' + (h2 >>> 0).toString(16)).slice(-8);
+        } catch (_e) { return 'fallback-hash'; }
+      }
+
+      function createDefaultStore() {
+        return {
+          updatedAt: Date.now(),
+          admin: { email: 'admin@playplex.tv', passwordHash: sha256Fallback('admin123') },
+          checkoutEnabled: true,
+          maxStreamBitrateBps: MAX_STREAM_BITRATE_BPS,
+          packages: DEFAULT_PACKAGES.slice(),
+          channels: DEFAULT_CHANNELS.slice(),
+          movies: DEFAULT_MOVIES.slice(),
+          users: []
+        };
+      }
+
+      var memoryFallback = {};
+      function safeGetItem(k) { try { return window.localStorage.getItem(k); } catch (_e) { return memoryFallback[k] || null; } }
+      function safeSetItem(k, v) { try { window.localStorage.setItem(k, v); return true; } catch (_e) { memoryFallback[k] = v; return false; } }
+      function safeRemoveItem(k) { try { window.localStorage.removeItem(k); } catch (_e) {} delete memoryFallback[k]; }
+      function getDeviceId() {
+        var existing = safeGetItem(DEVICE_ID_KEY);
+        if (existing) return existing;
+        var created = 'dev-' + Math.random().toString(36).slice(2, 10);
+        safeSetItem(DEVICE_ID_KEY, created);
+        return created;
+      }
+
+      function normalizeStore(raw) {
+        var base = createDefaultStore();
+        if (!raw || typeof raw !== 'object') return base;
+        var admin = raw.admin && typeof raw.admin === 'object' ? raw.admin : base.admin;
+        return {
+          updatedAt: Number(raw.updatedAt) || Date.now(),
+          admin: { email: String(admin.email || base.admin.email).trim().toLowerCase(), passwordHash: String(admin.passwordHash || base.admin.passwordHash) },
+          checkoutEnabled: raw.checkoutEnabled !== false,
+          maxStreamBitrateBps: MAX_STREAM_BITRATE_BPS,
+          packages: Array.isArray(raw.packages) && raw.packages.length ? raw.packages : base.packages.slice(),
+          channels: Array.isArray(raw.channels) ? raw.channels : base.channels.slice(),
+          movies: Array.isArray(raw.movies) ? raw.movies : base.movies.slice(),
+          users: Array.isArray(raw.users) ? raw.users : []
+        };
+      }
+
+      var state = createDefaultStore();
+      var customerSession = null;
+      var adminSession = null;
+      var publicIp = '';
+      var syncChannel = null;
+      var isSyncingFromStore = false;
+      var playerHlsInstance = null;
+      var playerStallTimer = null;
+      var overlayHideTimer = null;
+
+      var ui = {
+        authMode: 'login',
+        authEmail: '',
+        authPassword: '',
+        signupPackageId: 'pkg-trial',
+        customerView: 'watch',
+        watchTab: 'live',
+        channelFilterMode: 'package',
+        customerMovSearch: '',
+        activeMedia: null,
+        playerOverlayVisible: true,
+        playerDiag: '',
+        playerError: '',
+        bitrateCapBps: 0,
+        adminTab: 'channels',
+        adminChSearch: '',
+        adminChGroupFilter: '',
+        adminMovSearch: '',
+        adminChLayout: 'table',
+        customerChLayout: 'big',
+        userForm: { email: '', password: '', packageId: 'pkg-trial', days: '30', active: true },
+        monitorStatus: {},
+        monitorLastChecked: 0,
+        selectedChannelIds: [],
+        selectedMovieIds: [],
+        lastUploadStatus: '',
+        lastUploadCount: 0,
+        pkgForm: { id: '', name: '', price: '0', isTrial: false, durationDays: '30', maxDevices: '2', description: '', active: true, entitlementMode: 'channels', allowedGroups: [], allowedChannelIds: [] },
+        chForm: { id: '', name: '', group: 'News', bitrate: 'Auto', logoUrl: '', url: '' },
+        m3uText: '',
+        m3uGroup: 'Live TV',
+        movForm: { id: '', title: '', category: 'Movies', url: '' },
+        importModalOpen: false,
+        importText: '',
+        importMode: 'replace',
+        confirmDialog: null,
+        checkoutModal: null,
+        invoiceModal: null
+      };
+
+      function showToast(type, message) {
+        try {
+          var host = document.getElementById('toast-host');
+          if (!host) return;
+          var item = document.createElement('div');
+          item.className = 'toast-item toast-' + (type || 'info');
+          item.textContent = String(message || '');
+          host.appendChild(item);
+          setTimeout(function () { if (item && item.parentNode) item.parentNode.removeChild(item); }, 3200);
+        } catch (_e) {}
+      }
+
+      function requestConfirm(title, message, confirmLabel, onConfirm) {
+        ui.confirmDialog = { title: title, message: message, confirmLabel: confirmLabel || 'Confirm', onConfirm: onConfirm };
+        render();
+      }
+
+      function loadSessions() {
+        try { var cs = safeGetItem(CUSTOMER_SESSION_KEY); customerSession = cs ? JSON.parse(cs) : null; } catch (_e) { customerSession = null; }
+        try { var as = safeGetItem(ADMIN_SESSION_KEY); adminSession = as ? JSON.parse(as) : null; } catch (_e) { adminSession = null; }
+      }
+
+      function syncFromStorage() {
+        try {
+          var raw = safeGetItem(STORE_KEY);
+          if (!raw) return false;
+          state = normalizeStore(JSON.parse(raw));
+          return true;
+        } catch (_e) { return false; }
+      }
+
+      var firestoreSync = { db: null, status: 'Local Cache', tone: 'badge-amber', unsub: null, lastSyncAt: 0, autoPushTimer: null };
+
+      function applyRemoteStoreSnapshot(rawData, sourceLabel) {
+        var remote = normalizeStore(rawData);
+        if (Number(remote.updatedAt || 0) <= Number(state.updatedAt || 0) && sourceLabel !== 'manual') {
+          firestoreSync.lastSyncAt = Date.now();
+          return;
+        }
+        isSyncingFromStore = true;
+        state.updatedAt = Number(remote.updatedAt || Date.now());
+        state.checkoutEnabled = remote.checkoutEnabled !== false;
+        state.packages = remote.packages;
+        state.channels = remote.channels;
+        state.movies = remote.movies;
+        if (Array.isArray(remote.users) && remote.users.length) {
+          state.users = remote.users.map(function (ru) {
+            var localMatch = state.users.find(function (lu) { return String(lu.email || '').toLowerCase() === String(ru.email || '').toLowerCase(); });
+            return Object.assign({}, localMatch || {}, ru, {
+              password: (localMatch && localMatch.password) || ru.password || '',
+              passwordHash: (localMatch && localMatch.passwordHash) || ru.passwordHash || '',
+              invoices: (Array.isArray(ru.invoices) && ru.invoices.length) ? ru.invoices : ((localMatch && localMatch.invoices) || [])
+            });
+          });
+        }
+        safeSetItem(STORE_KEY, JSON.stringify(state));
+        firestoreSync.status = 'Firestore Live';
+        firestoreSync.tone = 'badge-emerald';
+        firestoreSync.lastSyncAt = Date.now();
+        probeLiveMonitors();
+        isSyncingFromStore = false;
+        var isLoginScreenNow = (getRouteMode() !== 'admin' && !customerSession) || (getRouteMode() === 'admin' && !adminSession);
+        if (!ui.activeMedia && !isLoginScreenNow) render();
+      }
+
+      function persistStore(pushCloud) {
+        state.updatedAt = Date.now();
+        state.maxStreamBitrateBps = MAX_STREAM_BITRATE_BPS;
+        safeSetItem(STORE_KEY, JSON.stringify(state));
+        try { if (syncChannel) syncChannel.postMessage({ type: 'store-updated', updatedAt: state.updatedAt }); } catch (_e) {}
+        if (pushCloud !== false) {
+          if (firestoreSync.autoPushTimer) clearTimeout(firestoreSync.autoPushTimer);
+          firestoreSync.autoPushTimer = setTimeout(function () {
+            pushStoreToFirestore(false);
+          }, 250);
+        }
+      }
+
+      function pushStoreToFirestore(showFeedback) {
+        if (!firestoreSync.db) {
+          if (showFeedback) showToast('info', 'Firestore not connected yet; saved to localStorage.');
+          return;
+        }
+        try {
+          var payload = {
+            updatedAt: state.updatedAt || Date.now(),
+            checkoutEnabled: state.checkoutEnabled !== false,
+            maxStreamBitrateBps: MAX_STREAM_BITRATE_BPS,
+            packages: state.packages,
+            channels: state.channels,
+            movies: state.movies,
+            users: state.users.map(function (u) {
+              return {
+                id: u.id,
+                email: u.email,
+                packageId: u.packageId,
+                expiresAt: u.expiresAt,
+                active: u.active !== false,
+                devices: Array.isArray(u.devices) ? u.devices : [],
+                invoices: Array.isArray(u.invoices) ? u.invoices : []
+              };
+            })
+          };
+          firestoreSync.db.collection(FIRESTORE_DOC_PATH.collection).doc(FIRESTORE_DOC_PATH.docId)
+            .set(payload, { merge: true })
+            .then(function () {
+              firestoreSync.status = 'Firestore Live'; firestoreSync.tone = 'badge-emerald';
+              if (showFeedback) showToast('success', 'Pushed catalog & packages to Firestore.');
+              render();
+            })
+            .catch(function () {
+              firestoreSync.status = 'Local Cache'; firestoreSync.tone = 'badge-amber';
+              if (showFeedback) showToast('error', 'Firestore push failed; saved locally.');
+              render();
+            });
+        } catch (_e) {}
+      }
+
+      function syncFromFirestoreNow(showFeedback) {
+        if (!firestoreSync.db) {
+          syncFromStorage();
+          if (showFeedback) showToast('info', 'Synced ' + state.channels.length + ' channels from local cache.');
+          render();
+          return;
+        }
+        firestoreSync.db.collection(FIRESTORE_DOC_PATH.collection).doc(FIRESTORE_DOC_PATH.docId).get()
+          .then(function (doc) {
+            if (doc && doc.exists) {
+              var remote = normalizeStore(doc.data());
+              state.packages = remote.packages;
+              state.channels = remote.channels;
+              state.movies = remote.movies;
+              if (remote.users.length) state.users = remote.users;
+              safeSetItem(STORE_KEY, JSON.stringify(state));
+              firestoreSync.status = 'Firestore Live'; firestoreSync.tone = 'badge-emerald';
+              if (showFeedback) showToast('success', 'Synced ' + state.channels.length + ' channels & ' + state.packages.length + ' packages from Firebase.');
+              render();
+            } else {
+              if (showFeedback) showToast('info', 'No remote store found in Firestore yet.');
+            }
+          })
+          .catch(function () {
+            if (showFeedback) showToast('error', 'Firebase sync failed; using local cache.');
+          });
+      }
+
+      window.__playplexInitFirestore = function () {
+        try {
+          if (!window.firebase || !window.firebase.firestore) return;
+          if (!window.firebase.apps.length) window.firebase.initializeApp(FIREBASE_CONFIG);
+          firestoreSync.db = window.firebase.firestore();
+          firestoreSync.status = 'Firestore Ready'; firestoreSync.tone = 'badge-indigo';
+          if (!firestoreSync.unsub) {
+            firestoreSync.unsub = firestoreSync.db
+              .collection(FIRESTORE_DOC_PATH.collection)
+              .doc(FIRESTORE_DOC_PATH.docId)
+              .onSnapshot(function (doc) {
+                if (doc && doc.exists) {
+                  applyRemoteStoreSnapshot(doc.data(), 'snapshot');
+                }
+              }, function () {
+                firestoreSync.status = 'Local Cache';
+                firestoreSync.tone = 'badge-amber';
+                render();
+              });
+          }
+          render();
+        } catch (_e) {}
+      };
+
+      /* =====================================================================
+         M3U / M3U8 PARSER (NAME, LOGO, GROUP, URL)
+         ===================================================================== */
+      function parseM3uPlaylist(text, defaultGroup) {
+        var lines = String(text || '').split(/\r?\n/);
+        var parsed = [];
+        var pending = null;
+        for (var i = 0; i < lines.length; i++) {
+          var line = lines[i].trim();
+          if (!line) continue;
+          if (line.indexOf('#EXTINF:') === 0) {
+            var comma = line.lastIndexOf(',');
+            var name = comma !== -1 ? line.slice(comma + 1).trim() : '';
+            var logoMatch = line.match(/tvg-logo="([^"]*)"/i);
+            var groupMatch = line.match(/group-title="([^"]*)"/i);
+            pending = {
+              name: name || '',
+              logoUrl: logoMatch ? logoMatch[1].trim() : '',
+              group: (groupMatch && groupMatch[1].trim()) ? groupMatch[1].trim() : (defaultGroup || 'Live TV')
+            };
+          } else if (line.charAt(0) !== '#') {
+            parsed.push({
+              id: 'ch-' + Date.now().toString(36) + '-' + parsed.length + '-' + Math.random().toString(36).slice(2, 5),
+              name: (pending && pending.name) ? pending.name : ('Channel ' + (parsed.length + 1)),
+              group: (pending && pending.group) ? pending.group : (defaultGroup || 'Live TV'),
+              bitrate: 'Auto',
+              logoUrl: (pending && pending.logoUrl) ? pending.logoUrl : '',
+              url: line
+            });
+            pending = null;
+          }
+        }
+        return parsed;
+      }
+
+      /* =====================================================================
+         CHANNEL <-> PACKAGE ASSIGNMENT HELPERS
+         ===================================================================== */
+      function isChannelAssignedToPackage(channelId, pkg) {
+        if (!pkg) return false;
+        if (pkg.entitlementMode === 'all') return true;
+        if (pkg.entitlementMode === 'channels') {
+          return Array.isArray(pkg.allowedChannelIds) && pkg.allowedChannelIds.indexOf(channelId) !== -1;
+        }
+        if (pkg.entitlementMode === 'groups') {
+          var ch = state.channels.find(function (c) { return c.id === channelId; });
+          return ch && Array.isArray(pkg.allowedGroups) && pkg.allowedGroups.indexOf(ch.group || 'Live TV') !== -1;
+        }
+        return false;
+      }
+
+      function toggleChannelInPackage(channelId, pkgId) {
+        state.packages = state.packages.map(function (p) {
+          if (p.id !== pkgId) return p;
+          var ids = Array.isArray(p.allowedChannelIds) ? p.allowedChannelIds.slice() : [];
+          // If package was in 'all' mode, switch to explicit 'channels' seeded with all current channels first
+          if (p.entitlementMode !== 'channels') {
+            ids = state.channels.map(function (c) { return c.id; });
+            p.entitlementMode = 'channels';
+          }
+          var idx = ids.indexOf(channelId);
+          if (idx === -1) ids.push(channelId);
+          else ids.splice(idx, 1);
+          return Object.assign({}, p, { entitlementMode: 'channels', allowedChannelIds: ids });
+        });
+        persistStore();
+        render();
+      }
+
+      /* =====================================================================
+         ROUTING, AUTH & ENTITLEMENTS
+         ===================================================================== */
+      function getRouteMode() {
+        var h = String(window.location.hash || '').toLowerCase();
+        return (h.indexOf('/playplex-admin-dashboard') !== -1 || h.indexOf('/admin') !== -1) ? 'admin' : 'customer';
+      }
+      function navigateToHash(hash) { try { window.location.hash = hash; } catch (_e) {} render(); }
+      function getPackageById(id) {
+        for (var i = 0; i < state.packages.length; i++) if (state.packages[i].id === id) return state.packages[i];
+        return state.packages[0] || DEFAULT_PACKAGES[0];
+      }
+      function getCurrentCustomerUser() {
+        if (!customerSession || !customerSession.email) return null;
+        var email = String(customerSession.email).toLowerCase();
+        for (var i = 0; i < state.users.length; i++) if (String(state.users[i].email || '').toLowerCase() === email) return state.users[i];
+        return null;
+      }
+
+      function getUserMaxDevices(user) {
+        var pkg = getPackageById(user && user.packageId);
+        return Math.max(1, Number(pkg && pkg.maxDevices) || 1);
+      }
+
+      function getUserDevices(user) {
+        return user && Array.isArray(user.devices) ? user.devices : [];
+      }
+
+      function registerOrCheckDeviceForLogin(user, deviceId, label) {
+        var devices = getUserDevices(user).slice();
+        var maxDevices = getUserMaxDevices(user);
+        var now = Date.now();
+        var foundIdx = -1;
+        for (var i = 0; i < devices.length; i++) {
+          if (devices[i] && devices[i].id === deviceId) { foundIdx = i; break; }
+        }
+        if (foundIdx !== -1) {
+          devices[foundIdx] = Object.assign({}, devices[foundIdx], { label: label || devices[foundIdx].label || 'WebView', lastSeen: now });
+          user.devices = devices;
+          return { allowed: true };
+        }
+        if (devices.length >= maxDevices) {
+          return { allowed: false, limit: maxDevices, count: devices.length };
+        }
+        devices.push({ id: deviceId, label: label || 'WebView', lastSeen: now });
+        user.devices = devices;
+        return { allowed: true };
+      }
+
+      function clearUserDevices(userId) {
+        var target = null;
+        state.users = state.users.map(function (u) {
+          if (u.id !== userId) return u;
+          target = u;
+          return Object.assign({}, u, { devices: [] });
+        });
+        if (target && customerSession && String(customerSession.email || '').toLowerCase() === String(target.email || '').toLowerCase()) {
+          // If the currently active customer session's devices were cleared by admin, force re-check on next action or keep session only if within limit
+        }
+        persistStore(true);
+      }
+
+      function createInvoiceForUser(user, pkg, methodLabel) {
+        var inv = {
+          id: 'INV-' + Date.now().toString(36).toUpperCase(),
+          issuedAt: Date.now(),
+          email: user.email,
+          packageName: pkg.name,
+          amount: Number(pkg.price || 0),
+          durationDays: Number(pkg.durationDays || 30),
+          method: methodLabel || 'Checkout'
+        };
+        user.invoices = Array.isArray(user.invoices) ? user.invoices.slice() : [];
+        user.invoices.unshift(inv);
+        return inv;
+      }
+
+      function openInvoicePrintModal(inv) {
+        ui.invoiceModal = inv;
+        render();
+      }
+
+      function activatePackageForUser(user, pkg, viaCheckout) {
+        var isTrial = Boolean(pkg && (pkg.isTrial || Number(pkg.price || 0) <= 0));
+        var days = isTrial ? 1 : Math.max(1, Number(pkg.durationDays) || 30);
+        user.packageId = pkg.id;
+        user.expiresAt = Date.now() + days * 86400000;
+        user.active = true;
+        var inv = null;
+        if (!isTrial) {
+          inv = createInvoiceForUser(user, pkg, viaCheckout ? 'Card / Checkout' : 'Direct Activation (Checkout Off)');
+        }
+        persistStore(true);
+        return inv;
+      }
+      function isUserSubscriptionActive(user) {
+        return Boolean(user && user.active !== false && (!user.expiresAt || Number(user.expiresAt) > Date.now()));
+      }
+      function isChannelEntitled(channel, user) {
+        if (!user || !isUserSubscriptionActive(user)) return false;
+        var pkg = getPackageById(user.packageId);
+        if (!pkg) return true;
+        if (pkg.entitlementMode === 'all') return true;
+        if (pkg.entitlementMode === 'groups') return Array.isArray(pkg.allowedGroups) && pkg.allowedGroups.indexOf(channel.group || 'Live TV') !== -1;
+        if (pkg.entitlementMode === 'channels') return Array.isArray(pkg.allowedChannelIds) && pkg.allowedChannelIds.indexOf(channel.id) !== -1;
+        return true;
+      }
+
+      /* =====================================================================
+         STREAM PLAYER: 1 Mbps CAP + FULLSCREEN AUTO-HIDE + BACK REVEAL
+         ===================================================================== */
+      function detectStreamFormat(url) {
+        var u = String(url || '').toLowerCase();
+        if (!u) return 'NONE';
+        if (u.indexOf('.m3u8') !== -1) return 'HLS';
+        if (u.indexOf('.mp4') !== -1) return 'MP4';
+        if (u.indexOf('.webm') !== -1) return 'WEBM';
+        return 'STREAM';
+      }
+      function getStreamProtocol(url) {
+        var u = String(url || '').trim().toLowerCase();
+        return u.indexOf('https://') === 0 ? 'HTTPS' : (u.indexOf('http://') === 0 ? 'HTTP' : 'URL');
+      }
+      function isMixedContentUrl(url) {
+        return window.location.protocol === 'https:' && String(url || '').trim().toLowerCase().indexOf('http://') === 0;
+      }
+
+      function clearOverlayTimer() {
+        if (overlayHideTimer) { clearTimeout(overlayHideTimer); overlayHideTimer = null; }
+      }
+      function scheduleOverlayAutoHide() {
+        clearOverlayTimer();
+        if (!ui.activeMedia) return;
+        overlayHideTimer = setTimeout(function () {
+          ui.playerOverlayVisible = false;
+          updateOverlayClasses();
+        }, 3500);
+      }
+      function revealPlayerOverlay() {
+        ui.playerOverlayVisible = true;
+        updateOverlayClasses();
+        scheduleOverlayAutoHide();
+      }
+      function updateOverlayClasses() {
+        var bar = document.getElementById('playplex-overlay-bar');
+        var hint = document.getElementById('playplex-overlay-hint');
+        if (bar) {
+          if (ui.playerOverlayVisible) bar.classList.remove('hidden-ui');
+          else bar.classList.add('hidden-ui');
+        }
+        if (hint) {
+          if (ui.playerOverlayVisible) hint.classList.remove('hidden-ui');
+          else hint.classList.add('hidden-ui');
+        }
+      }
+
+      function cleanupPlayer() {
+        clearOverlayTimer();
+        if (playerStallTimer) { clearTimeout(playerStallTimer); playerStallTimer = null; }
+        if (playerHlsInstance) { try { playerHlsInstance.destroy(); } catch (_e) {} playerHlsInstance = null; }
+      }
+
+      function updatePlayerStatusDom() {
+        var diagEl = document.getElementById('playplex-diag-badge');
+        if (diagEl) {
+          diagEl.textContent = ui.playerDiag || '';
+          diagEl.style.display = ui.playerDiag ? '' : 'none';
+        }
+        var errWrap = document.getElementById('playplex-error-bar');
+        var errText = document.getElementById('playplex-error-text');
+        if (errWrap && errText) {
+          if (ui.playerError) {
+            errText.textContent = ui.playerError;
+            errWrap.style.display = 'flex';
+          } else {
+            errText.textContent = '';
+            errWrap.style.display = 'none';
+          }
+        }
+      }
+
+      function attachVideoStream(videoEl, url) {
+        cleanupPlayer();
+        ui.playerError = '';
+        var cleanUrl = String(url || '').trim();
+        if (!videoEl || !cleanUrl) {
+          ui.playerError = 'No stream URL configured.';
+          ui.playerDiag = 'Missing URL';
+          updatePlayerStatusDom();
+          return;
+        }
+        var capLabel = ui.bitrateCapBps ? ((ui.bitrateCapBps / 1000000) + ' Mbps Cap') : 'Auto Quality';
+        ui.playerDiag = detectStreamFormat(cleanUrl) + ' • ' + getStreamProtocol(cleanUrl) + ' • ' + capLabel;
+        if (isMixedContentUrl(cleanUrl)) {
+          ui.playerError = 'Mixed content blocked: HTTPS page cannot play HTTP stream.';
+        }
+        updatePlayerStatusDom();
+
+        var isHls = cleanUrl.toLowerCase().indexOf('.m3u8') !== -1;
+        var recoverAttempts = 0;
+
+        var autoRetriedOnce = false;
+        var watchdogTimer = setTimeout(function () {
+          if (!watchdogActive || !ui.activeMedia || videoEl.readyState >= 2 || videoEl.currentTime > 0) return;
+          if (!autoRetriedOnce) {
+            autoRetriedOnce = true;
+            stopWatchdog();
+            attachVideoStream(videoEl, cleanUrl);
+          }
+        }, 6500);
+
+        var watchdogActive = true;
+        var stopWatchdog = function () {
+          watchdogActive = false;
+          clearTimeout(watchdogTimer);
+        };
+
+        videoEl.onloadeddata = function () {
+          stopWatchdog();
+          ui.playerError = '';
+          updatePlayerStatusDom();
+        };
+
+        videoEl.onplaying = function () {
+          stopWatchdog();
+          ui.playerError = '';
+          updatePlayerStatusDom();
+        };
+
+        videoEl.onerror = function () {
+          stopWatchdog();
+          if (!autoRetriedOnce) {
+            autoRetriedOnce = true;
+            setTimeout(function () {
+              if (ui.activeMedia) attachVideoStream(videoEl, cleanUrl);
+            }, 900);
+            return;
+          }
+          ui.playerError = 'Stream interrupted or blocked by source/CORS. Tap Retry or Test Sample.';
+          updatePlayerStatusDom();
+        };
+
+        if (isHls && window.Hls && window.Hls.isSupported()) {
+          var hlsCfg = {
+            enableWorker: true,
+            lowLatencyMode: false,
+            capLevelToPlayerSize: true,
+            startLevel: 0,
+            abrEwmaDefaultEstimate: 500000,
+            maxBufferLength: 30,
+            maxMaxBufferLength: 60,
+            maxBufferSize: 30 * 1000 * 1000,
+            liveSyncDurationCount: 3,
+            manifestLoadingTimeOut: 15000,
+            manifestLoadingRetryDelay: 1000,
+            levelLoadingTimeOut: 15000,
+            levelLoadingRetryDelay: 1000,
+            fragLoadingTimeOut: 20000,
+            fragLoadingRetryDelay: 1000,
+            fragLoadingMaxRetry: 6,
+            levelLoadingMaxRetry: 6,
+            manifestLoadingMaxRetry: 4
+          };
+          if (ui.bitrateCapBps && Number(ui.bitrateCapBps) > 0) {
+            hlsCfg.maxMaxBitrate = Number(ui.bitrateCapBps);
+          }
+          var hls = new window.Hls(hlsCfg);
+          playerHlsInstance = hls;
+          hls.loadSource(cleanUrl);
+          hls.attachMedia(videoEl);
+          videoEl.onstalled = function () {
+            if (playerHlsInstance && ui.activeMedia) {
+              try { playerHlsInstance.startLoad(); } catch (_e) {}
+            }
+          };
+          hls.on(window.Hls.Events.MANIFEST_PARSED, function (_ev, data) {
+            if (ui.bitrateCapBps && data && Array.isArray(data.levels) && data.levels.length) {
+              var cappedIdx = -1;
+              for (var i = 0; i < data.levels.length; i++) {
+                if ((Number(data.levels[i].bitrate) || 0) <= Number(ui.bitrateCapBps)) cappedIdx = i;
+              }
+              if (cappedIdx !== -1) hls.autoLevelCapping = cappedIdx;
+            }
+            videoEl.play().catch(function () {});
+          });
+          hls.on(window.Hls.Events.ERROR, function (_ev, data) {
+            if (data && data.fatal) {
+              if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && recoverAttempts < 3) {
+                recoverAttempts += 1;
+                hls.startLoad();
+                return;
+              }
+              if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR && recoverAttempts < 3) {
+                recoverAttempts += 1;
+                hls.recoverMediaError();
+                return;
+              }
+              // Fallback to native HLS if browser supports it
+              if (videoEl.canPlayType && videoEl.canPlayType('application/vnd.apple.mpegurl')) {
+                cleanupPlayer();
+                videoEl.src = cleanUrl;
+                videoEl.play().catch(function () {});
+                return;
+              }
+              ui.playerError = 'HLS error (' + (data.details || 'network') + '). Tap Retry or Test Sample.';
+              updatePlayerStatusDom();
+            }
+          });
+        } else {
+          videoEl.src = cleanUrl;
+          videoEl.play().catch(function () {});
+        }
+        enforceMobileLandscape(videoEl);
+        scheduleOverlayAutoHide();
+      }
+
+      function isMobileClient() {
+        try {
+          var ua = String(navigator.userAgent || '');
+          return /Android|iPhone|iPad|iPod|Mobile|webOS|BlackBerry|IEMobile|Opera Mini/i.test(ua) ||
+            (window.matchMedia && window.matchMedia('(pointer: coarse)').matches && window.innerWidth <= 900);
+        } catch (_e) { return false; }
+      }
+
+      function lockLandscapeOrientation() {
+        if (!isMobileClient()) return;
+        try {
+          if (screen && screen.orientation && typeof screen.orientation.lock === 'function') {
+            screen.orientation.lock('landscape').catch(function () {});
+            return;
+          }
+        } catch (_e) {}
+        try {
+          var lockFn = screen.lockOrientation || screen.mozLockOrientation || screen.msLockOrientation;
+          if (typeof lockFn === 'function') lockFn.call(screen, 'landscape');
+        } catch (_e) {}
+      }
+
+      function unlockOrientation() {
+        try {
+          if (screen && screen.orientation && typeof screen.orientation.unlock === 'function') {
+            screen.orientation.unlock();
+          }
+        } catch (_e) {}
+      }
+
+      function enforceMobileLandscape(videoEl) {
+        if (!videoEl || !isMobileClient()) return;
+        var onPlay = function () { lockLandscapeOrientation(); };
+        videoEl.removeEventListener('play', onPlay);
+        videoEl.removeEventListener('playing', onPlay);
+        videoEl.addEventListener('play', onPlay);
+        videoEl.addEventListener('playing', onPlay);
+        lockLandscapeOrientation();
+      }
+
+      function openMediaInPlayer(media) {
+        ui.activeMedia = { name: media.name, url: media.url || '' };
+        ui.playerOverlayVisible = true;
+        ui.playerError = '';
+        ui.playerDiag = 'Connecting • Auto Quality';
+        try { window.history.pushState({ playplexPlayer: true }, ''); } catch (_e) {}
+        render();
+        setTimeout(function () {
+          var vid = document.getElementById('playplex-video-el');
+          if (vid) attachVideoStream(vid, ui.activeMedia.url);
+        }, 30);
+      }
+
+      function closePlayer() {
+        ui.activeMedia = null;
+        cleanupPlayer();
+        unlockOrientation();
+        render();
+      }
+
+      // Pressing Back or Escape brings up overlay controls instead of immediately leaving
+      window.addEventListener('popstate', function () {
+        if (ui.activeMedia && !ui.playerOverlayVisible) {
+          revealPlayerOverlay();
+          try { window.history.pushState({ playplexPlayer: true }, ''); } catch (_e) {}
+        }
+      });
+      window.addEventListener('keydown', function (e) {
+        if (ui.activeMedia && (e.key === 'Escape' || e.key === 'Backspace')) {
+          revealPlayerOverlay();
+        }
+      });
+
+      /* =====================================================================
+         DOM BUILDER
+         ===================================================================== */
+      function el(tag, attrs, children) {
+        var node = document.createElement(tag);
+        if (attrs) {
+          Object.keys(attrs).forEach(function (k) {
+            var v = attrs[k];
+            if (v === null || v === undefined || v === false) return;
+            if (k === 'className') node.className = v;
+            else if (k === 'style') node.setAttribute('style', v);
+            else if (k.indexOf('on') === 0 && typeof v === 'function') node.addEventListener(k.slice(2).toLowerCase(), v);
+            else node.setAttribute(k, String(v));
+          });
+        }
+        if (children !== null && children !== undefined) {
+          (Array.isArray(children) ? children : [children]).forEach(function (ch) {
+            if (ch === null || ch === undefined || ch === false) return;
+            node.appendChild(typeof ch === 'string' || typeof ch === 'number' ? document.createTextNode(String(ch)) : ch);
+          });
+        }
+        return node;
+      }
+
+      /* =====================================================================
+         VIEWS
+         ===================================================================== */
+      function renderFullscreenPlayer() {
+        if (!ui.activeMedia) return null;
+        return el('div', {
+          className: 'player-fullscreen-shell',
+          onClick: function () { revealPlayerOverlay(); },
+          onMouseMove: function () { revealPlayerOverlay(); }
+        }, [
+          el('div', { className: 'player-stage' }, [
+            el('div', { id: 'playplex-overlay-bar', className: 'player-overlay-bar' + (ui.playerOverlayVisible ? '' : ' hidden-ui') }, [
+              el('div', { className: 'flex items-center gap-2 min-w-0' }, [
+                el('button', { type: 'button', className: 'btn btn-xs btn-outline', onClick: function (e) { e.stopPropagation(); closePlayer(); } }, '← Back / Exit'),
+                el('span', { className: 'font-semibold text-sm truncate' }, ui.activeMedia.name),
+                el('span', { className: 'badge badge-emerald font-mono' }, 'Auto Quality'),
+                el('span', { id: 'playplex-diag-badge', className: 'badge badge-indigo font-mono', style: ui.playerDiag ? '' : 'display:none;' }, ui.playerDiag || '')
+              ]),
+              el('div', { className: 'flex items-center gap-2' }, [
+                el('select', {
+                  className: 'select select-sm',
+                  style: 'width:auto;padding:4px 8px;font-size:11px;',
+                  value: String(ui.bitrateCapBps || 0),
+                  onClick: function (e) { e.stopPropagation(); },
+                  onChange: function (e) {
+                    e.stopPropagation();
+                    ui.bitrateCapBps = Number(e.target.value) || 0;
+                    if (ui.activeMedia) openMediaInPlayer(ui.activeMedia);
+                  }
+                }, [
+                  el('option', { value: '0' }, 'Auto'),
+                  el('option', { value: '1000000' }, '1 Mbps'),
+                  el('option', { value: '2500000' }, '2.5 Mbps'),
+                  el('option', { value: '5000000' }, '5 Mbps')
+                ]),
+                el('button', { type: 'button', className: 'btn btn-xs btn-danger', onClick: function (e) { e.stopPropagation(); closePlayer(); } }, 'Close')
+              ])
+            ]),
+            el('video', { id: 'playplex-video-el', controls: true, playsinline: true, autoplay: true }),
+            el('div', { id: 'playplex-overlay-hint', className: 'player-overlay-hint' + (ui.playerOverlayVisible ? '' : ' hidden-ui') },
+              'Tap screen or press Back to show controls'),
+            el('div', { id: 'playplex-error-bar', className: 'player-error-bar', style: ui.playerError ? 'display:flex;' : 'display:none;' }, [
+              el('span', { id: 'playplex-error-text', className: 'text-xs text-danger font-semibold' }, ui.playerError || ''),
+              el('div', { className: 'flex gap-2' }, [
+                el('button', { type: 'button', className: 'btn btn-xs btn-outline', onClick: function (e) { e.stopPropagation(); openMediaInPlayer(ui.activeMedia); } }, 'Retry'),
+                el('button', { type: 'button', className: 'btn btn-xs btn-amber-soft', onClick: function (e) { e.stopPropagation(); openMediaInPlayer({ name: 'Sample HLS', url: SAMPLE_STREAM_URL }); } }, 'Test Sample')
+              ])
+            ])
+          ])
+        ]);
+      }
+
+      function renderCustomerLogin() {
+        var activePkgs = state.packages.filter(function (p) { return p.active !== false; });
+        if (!activePkgs.length) activePkgs = DEFAULT_PACKAGES;
+        var selectedPkg = getPackageById(ui.signupPackageId);
+        var emailInput, passInput, logoTapCount = 0, logoTapTimer = null;
+
+        return el('div', { className: 'auth-shell' }, [
+          el('div', { className: 'auth-card space-y-4' }, [
+            el('div', { className: 'flex items-center justify-between gap-2 flex-wrap' }, [
+              el('div', { className: 'flex items-center gap-2' }, [
+                el('span', {
+                  className: 'font-bold text-xl', style: 'cursor:default;user-select:none;',
+                  onClick: function () {
+                    logoTapCount += 1;
+                    if (logoTapTimer) clearTimeout(logoTapTimer);
+                    logoTapTimer = setTimeout(function () { logoTapCount = 0; }, 900);
+                    if (logoTapCount >= 3) { logoTapCount = 0; navigateToHash('#/playplex-admin-dashboard'); }
+                  }
+                }, 'Playplex'),
+                el('span', { className: 'badge badge-indigo' }, 'Customer'),
+                el('span', { className: 'badge ' + firestoreSync.tone }, firestoreSync.status)
+              ]),
+              el('div', { className: 'flex items-center gap-1' }, [
+                el('button', {
+                  type: 'button',
+                  className: 'btn btn-xs btn-outline',
+                  onClick: function () { syncFromFirestoreNow(true); }
+                }, 'Sync Firebase'),
+
+              ])
+            ]),
+            el('div', { className: 'seg-tabs' }, [
+              el('button', { type: 'button', className: 'seg-btn ' + (ui.authMode === 'login' ? 'active' : ''), onClick: function () { ui.authMode = 'login'; render(); } }, 'Sign In'),
+              el('button', { type: 'button', className: 'seg-btn ' + (ui.authMode === 'signup' ? 'active' : ''), onClick: function () { ui.authMode = 'signup'; render(); } }, 'Create Account')
+            ]),
+            el('form', {
+              className: 'space-y-3',
+              onSubmit: function (e) {
+                e.preventDefault();
+                var email = String((emailInput && emailInput.value) || '').trim().toLowerCase();
+                var pass = String((passInput && passInput.value) || '');
+                if (!email || pass.length < 4) { showToast('error', 'Enter a valid email and password (4+ chars).'); return; }
+                var hash = sha256Fallback(pass);
+                var existing = state.users.find(function (u) { return String(u.email || '').toLowerCase() === email; });
+                if (ui.authMode === 'signup') {
+                  if (existing) { showToast('error', 'Account already exists.'); return; }
+                  var pkg = getPackageById(ui.signupPackageId);
+                  var isTrial = Boolean(pkg && (pkg.isTrial || Number(pkg.price || 0) <= 0));
+                  var newUser = {
+                    id: 'usr-' + Date.now().toString(36),
+                    email: email,
+                    password: pass,
+                    passwordHash: hash,
+                    packageId: pkg.id,
+                    expiresAt: Date.now() + (isTrial ? 1 : (Number(pkg.durationDays) || 30)) * 86400000,
+                    active: true,
+                    devices: [{ id: getDeviceId(), label: navigator.platform || 'WebView', lastSeen: Date.now() }],
+                    invoices: []
+                  };
+                  if (isTrial) {
+                    state.users.push(newUser);
+                    persistStore(true);
+                    ui.authEmail = ''; ui.authPassword = '';
+                    customerSession = { email: email, loggedInAt: Date.now() };
+                    safeSetItem(CUSTOMER_SESSION_KEY, JSON.stringify(customerSession));
+                    showToast('success', '24-hour Free Trial activated instantly.');
+                    render();
+                  } else if (state.checkoutEnabled === false) {
+                    var invDirect = activatePackageForUser(newUser, pkg, false);
+                    state.users.push(newUser);
+                    persistStore(true);
+                    ui.authEmail = ''; ui.authPassword = '';
+                    customerSession = { email: email, loggedInAt: Date.now() };
+                    safeSetItem(CUSTOMER_SESSION_KEY, JSON.stringify(customerSession));
+                    showToast('success', 'Package activated. Invoice ' + invDirect.id + ' saved.');
+                    ui.invoiceModal = invDirect;
+                    render();
+                  } else {
+                    ui.checkoutModal = { email: email, password: pass, passwordHash: hash, packageId: pkg.id, isNewAccount: true };
+                    render();
+                  }
+                } else {
+                  if (!existing || existing.passwordHash !== hash) { showToast('error', 'Invalid email or password.'); return; }
+                  var devCheck = registerOrCheckDeviceForLogin(existing, getDeviceId(), navigator.platform || 'WebView');
+                  if (!devCheck.allowed) {
+                    showToast('error', 'Device limit reached (' + devCheck.count + '/' + devCheck.limit + '). Ask admin to clear connected devices.');
+                    return;
+                  }
+                  persistStore(true);
+                  customerSession = { email: email, loggedInAt: Date.now() };
+                  safeSetItem(CUSTOMER_SESSION_KEY, JSON.stringify(customerSession));
+                  showToast('success', 'Welcome back to Playplex.');
+                  render();
+                }
+              }
+            }, [
+              el('div', null, [
+                el('label', { className: 'label' }, 'Email'),
+                emailInput = el('input', {
+                  type: 'email',
+                  className: 'input',
+                  required: true,
+                  placeholder: 'you@example.com',
+                  value: ui.authEmail || '',
+                  onInput: function (e) { ui.authEmail = e.target.value; }
+                })
+              ]),
+              el('div', null, [
+                el('label', { className: 'label' }, 'Password'),
+                passInput = el('input', {
+                  type: 'password',
+                  className: 'input',
+                  required: true,
+                  placeholder: '••••••••',
+                  value: ui.authPassword || '',
+                  onInput: function (e) { ui.authPassword = e.target.value; }
+                })
+              ]),
+              ui.authMode === 'signup' ? el('div', { className: 'space-y-2' }, [
+                el('label', { className: 'label' }, 'Select Package'),
+                el('select', {
+                  className: 'select',
+                  value: selectedPkg.id,
+                  onChange: function (e) { ui.signupPackageId = e.target.value; }
+                }, activePkgs.map(function (p) { return el('option', { value: p.id }, p.name + ' (' + p.durationDays + 'd)'); }))
+              ]) : null,
+              el('button', { type: 'submit', className: 'btn btn-indigo btn-block' }, ui.authMode === 'signup' ? 'Create Account & Start' : 'Sign In')
+            ]),
+            el('div', { className: 'flex items-center justify-between text-xs text-muted pt-1' }, [
+              el('span', null, 'Accounts: ' + state.users.length + ' • Packages: ' + state.packages.length),
+              el('span', { className: 'font-mono' }, 'Auto Quality')
+            ])
+          ])
+        ]);
+      }
+
+      function renderCustomerDashboard() {
+        var user = getCurrentCustomerUser();
+        if (!user) return renderCustomerLogin();
+        var userDevs = getUserDevices(user);
+        var maxDevs = getUserMaxDevices(user);
+        var devId = getDeviceId();
+        var isRegisteredDev = userDevs.some(function (d) { return d && d.id === devId; });
+        if (!isRegisteredDev && userDevs.length >= maxDevs) {
+          safeRemoveItem(CUSTOMER_SESSION_KEY);
+          customerSession = null;
+          showToast('error', 'Session ended: device limit (' + maxDevs + ') enforced by admin.');
+          return renderCustomerLogin();
+        }
+        if (ui.activeMedia) return renderFullscreenPlayer();
+
+        var activeSub = isUserSubscriptionActive(user);
+        var pkg = getPackageById(user.packageId);
+        var entitledChannels = state.channels.filter(function (ch) { return isChannelEntitled(ch, user); });
+        var visibleChannels = ui.channelFilterMode === 'preview-all' ? state.channels : entitledChannels;
+
+        return el('div', { className: 'min-h-screen flex flex-col' }, [
+          el('header', { className: 'app-header' }, [
+            el('div', { className: 'app-header-inner' }, [
+              el('div', { className: 'flex flex-wrap items-center gap-2' }, [
+                el('span', { className: 'font-bold text-lg' }, 'Playplex'),
+                el('span', { className: 'badge ' + (activeSub ? 'badge-emerald' : 'badge-danger') }, pkg.name),
+                el('span', { className: 'badge badge-indigo font-mono' }, 'Auto Quality')
+              ]),
+              el('div', { className: 'flex items-center gap-2' }, [
+                el('button', { type: 'button', className: 'btn btn-sm ' + (ui.customerView === 'watch' ? 'btn-indigo' : 'btn-outline'), onClick: function () { ui.customerView = 'watch'; render(); } }, 'Watch'),
+                el('button', { type: 'button', className: 'btn btn-sm ' + (ui.customerView === 'account' ? 'btn-indigo' : 'btn-outline'), onClick: function () { ui.customerView = 'account'; render(); } }, 'Account'),
+                el('button', { type: 'button', className: 'btn btn-sm btn-danger', onClick: function () { safeRemoveItem(CUSTOMER_SESSION_KEY); customerSession = null; closePlayer(); render(); } }, 'Logout')
+              ])
+            ])
+          ]),
+          el('main', { className: 'main-pad customer-main-pad flex-1 space-y-4' }, [
+            ui.customerView === 'account'
+              ? el('div', { className: 'space-y-4' }, [
+                  el('div', { className: 'card space-y-2' }, [
+                    el('div', { className: 'font-bold text-lg' }, 'Subscription'),
+                    el('div', { className: 'text-sm text-secondary' }, 'Active Package: ' + pkg.name),
+                    el('div', { className: 'text-xs text-muted' }, 'Expires: ' + (user.expiresAt ? new Date(Number(user.expiresAt)).toLocaleString() : 'Active')),
+                    el('div', { className: 'text-xs text-muted' }, 'Stream quality: Auto / Uncapped')
+                  ]),
+                  el('div', { className: 'card space-y-3' }, [
+                    el('div', { className: 'font-bold text-lg' }, 'Packages & Trials'),
+                    el('div', { className: 'grid grid-cols-1 sm-grid-2 gap-3' }, state.packages.filter(function (p) { return p.active !== false; }).map(function (p) {
+                      var isTrial = Boolean(p.isTrial || Number(p.price || 0) <= 0);
+                      return el('div', { className: 'card-elevated space-y-2' }, [
+                        el('div', { className: 'flex items-center justify-between' }, [
+                          el('span', { className: 'font-semibold' }, p.name),
+                          el('span', { className: 'badge ' + (isTrial ? 'badge-amber' : 'badge-indigo') }, isTrial ? '24h Trial' : ('$' + Number(p.price || 0).toFixed(2)))
+                        ]),
+                        el('div', { className: 'text-xs text-muted' }, isTrial ? 'Instant 24-hour direct activation (no checkout)' : (p.durationDays + ' days • Invoice saved & printable')),
+                        el('button', {
+                          type: 'button',
+                          className: 'btn btn-sm btn-indigo btn-block',
+                          onClick: function () {
+                            if (isTrial) {
+                              activatePackageForUser(user, p, false);
+                              showToast('success', '24-hour Free Trial activated.');
+                              render();
+                            } else if (state.checkoutEnabled === false) {
+                              var inv = activatePackageForUser(user, p, false);
+                              showToast('success', 'Activated ' + p.name + '. Invoice ' + inv.id + ' saved.');
+                              ui.invoiceModal = inv;
+                              render();
+                            } else {
+                              ui.checkoutModal = { email: user.email, packageId: p.id, isNewAccount: false };
+                              render();
+                            }
+                          }
+                        }, isTrial ? 'Activate 24h Trial' : (state.checkoutEnabled === false ? 'Activate Now' : 'Checkout'))
+                      ]);
+                    }))
+                  ]),
+                  el('div', { className: 'card space-y-3' }, [
+                    el('div', { className: 'font-bold text-lg' }, 'Invoices'),
+                    (!user.invoices || !user.invoices.length)
+                      ? el('div', { className: 'text-xs text-muted' }, 'No paid invoices yet.')
+                      : el('div', { className: 'table-wrap' }, [
+                          el('table', null, [
+                            el('thead', null, [el('tr', null, [el('th', null, 'Invoice'), el('th', null, 'Package'), el('th', null, 'Amount'), el('th', null, 'Action')])]),
+                            el('tbody', null, user.invoices.map(function (inv) {
+                              return el('tr', null, [
+                                el('td', { className: 'font-mono text-xs' }, inv.id),
+                                el('td', null, inv.packageName),
+                                el('td', null, '$' + Number(inv.amount || 0).toFixed(2)),
+                                el('td', null, el('button', { type: 'button', className: 'btn btn-xs btn-outline', onClick: function () { openInvoicePrintModal(inv); } }, 'View / Print'))
+                              ]);
+                            }))
+                          ])
+                        ])
+                  ])
+                ])
+              : el('div', { className: 'space-y-4' }, [
+                  el('div', { className: 'card flex flex-wrap items-center justify-between gap-2' }, [
+                    el('div', { className: 'flex flex-wrap items-center gap-2' }, [
+                      el('button', { type: 'button', className: 'btn btn-sm ' + (ui.watchTab === 'live' ? 'btn-indigo' : 'btn-ghost'), onClick: function () { ui.watchTab = 'live'; render(); } }, 'Live TV (' + entitledChannels.length + '/' + state.channels.length + ')'),
+                      el('button', { type: 'button', className: 'btn btn-sm ' + (ui.watchTab === 'movies' ? 'btn-indigo' : 'btn-ghost'), onClick: function () { ui.watchTab = 'movies'; render(); } }, 'Movies (' + state.movies.length + ')'),
+                      el('button', { type: 'button', className: 'btn btn-xs btn-outline', onClick: function () { syncFromStorage(); probeLiveMonitors(); showToast('info', 'Customer synced (' + state.channels.length + ' channels).'); render(); } }, 'Sync Now')
+                    ]),
+                    ui.watchTab === 'live' ? el('div', { className: 'flex flex-wrap items-center gap-2' }, [
+                      el('div', { className: 'flex gap-1' }, [
+                        el('button', { type: 'button', className: 'btn btn-xs ' + (ui.customerChLayout === 'big' ? 'btn-indigo' : 'btn-outline'), onClick: function () { ui.customerChLayout = 'big'; render(); } }, 'Big'),
+                        el('button', { type: 'button', className: 'btn btn-xs ' + (ui.customerChLayout === 'small' ? 'btn-indigo' : 'btn-outline'), onClick: function () { ui.customerChLayout = 'small'; render(); } }, 'Small')
+                      ]),
+                      el('div', { className: 'seg-tabs', style: 'grid-template-columns:auto auto;padding:3px;' }, [
+                        el('button', { type: 'button', className: 'seg-btn ' + (ui.channelFilterMode === 'package' ? 'active-emerald' : ''), style: 'padding:5px 10px;font-size:11px;', onClick: function () { ui.channelFilterMode = 'package'; render(); } }, 'My Package'),
+                        el('button', { type: 'button', className: 'seg-btn ' + (ui.channelFilterMode === 'preview-all' ? 'active-amber' : ''), style: 'padding:5px 10px;font-size:11px;', onClick: function () { ui.channelFilterMode = 'preview-all'; render(); } }, 'Preview All')
+                      ])
+                    ]) : null
+                  ]),
+                  ui.watchTab === 'live'
+                    ? el('div', { className: ui.customerChLayout === 'small' ? 'ch-grid-small' : 'ch-grid-big' }, visibleChannels.map(function (ch) {
+                        var canPlay = isChannelEntitled(ch, user);
+                        return el('div', { className: 'card space-y-3' }, [
+                          el('div', { className: 'flex items-center gap-3' }, [
+                            ch.logoUrl ? el('img', { src: ch.logoUrl, alt: ch.name, className: 'ch-logo' }) : null,
+                            el('div', { className: 'min-w-0' }, [
+                              el('div', { className: 'font-semibold text-sm truncate' }, ch.name),
+                              el('div', { className: 'text-xs text-muted' }, (ch.group || 'Live TV') + ' • Auto')
+                            ])
+                          ]),
+                          el('button', {
+                            type: 'button',
+                            className: 'btn btn-sm btn-block ' + (canPlay ? 'btn-indigo' : 'btn-outline'),
+                            onClick: function () {
+                              if (!canPlay) { showToast('error', 'Upgrade package to watch ' + ch.name); return; }
+                              openMediaInPlayer({ name: ch.name, url: ch.url });
+                            }
+                          }, canPlay ? 'Watch Fullscreen' : 'Locked')
+                        ]);
+                      }))
+                    : el('div', { className: 'grid grid-cols-1 sm-grid-2 lg-grid-3 gap-3' }, state.movies.map(function (m) {
+                        return el('div', { className: 'card space-y-3' }, [
+                          el('div', { className: 'font-semibold text-sm' }, m.title),
+                          el('div', { className: 'text-xs text-muted' }, (m.category || 'Movie') + ' • Auto'),
+                          el('button', { type: 'button', className: 'btn btn-sm btn-indigo btn-block', onClick: function () { openMediaInPlayer({ name: m.title, url: m.url }); } }, 'Play Fullscreen')
+                        ]);
+                      }))
+                ])
+          ]),
+          el('nav', { className: 'mobile-bottom-nav' }, [
+            el('button', { type: 'button', className: 'mobile-nav-btn ' + (ui.customerView === 'watch' ? 'active' : ''), onClick: function () { ui.customerView = 'watch'; render(); } }, 'Watch'),
+            el('button', { type: 'button', className: 'mobile-nav-btn ' + (ui.customerView === 'account' ? 'active' : ''), onClick: function () { ui.customerView = 'account'; render(); } }, 'Account'),
+            el('button', { type: 'button', className: 'mobile-nav-btn logout', onClick: function () { safeRemoveItem(CUSTOMER_SESSION_KEY); customerSession = null; closePlayer(); render(); } }, 'Logout')
+          ])
+        ]);
+      }
+
+      function renderAdminLogin() {
+        var emailInput, passInput;
+        return el('div', { className: 'auth-shell' }, [
+          el('div', { className: 'auth-card space-y-4' }, [
+            el('div', { className: 'flex items-center justify-between' }, [
+              el('div', { className: 'flex items-center gap-2' }, [
+                el('span', { className: 'font-bold text-xl' }, 'Playplex Admin'),
+                el('span', { className: 'badge badge-amber' }, 'Restricted')
+              ]),
+              el('span', { className: 'badge badge-emerald font-mono' }, 'Auto Quality')
+            ]),
+            el('form', {
+              className: 'space-y-3',
+              onSubmit: function (e) {
+                e.preventDefault();
+                var email = String((emailInput && emailInput.value) || '').trim().toLowerCase();
+                var pass = String((passInput && passInput.value) || '');
+                if (email === state.admin.email && sha256Fallback(pass) === state.admin.passwordHash) {
+                  adminSession = { email: email, loggedInAt: Date.now() };
+                  safeSetItem(ADMIN_SESSION_KEY, JSON.stringify(adminSession));
+                  showToast('success', 'Admin console unlocked.');
+                  render();
+                } else {
+                  showToast('error', 'Invalid admin credentials.');
+                }
+              }
+            }, [
+              el('div', null, [el('label', { className: 'label' }, 'Admin Email'), emailInput = el('input', { type: 'email', className: 'input', value: state.admin.email, required: true })]),
+              el('div', null, [el('label', { className: 'label' }, 'Password'), passInput = el('input', { type: 'password', className: 'input', placeholder: 'admin123', required: true })]),
+              el('button', { type: 'submit', className: 'btn btn-indigo btn-block' }, 'Sign In to Dashboard')
+            ]),
+            el('div', { className: 'flex items-center justify-between text-xs' }, [
+              el('button', { type: 'button', className: 'btn btn-xs btn-outline', onClick: function () { state.admin.email = 'admin@playplex.tv'; state.admin.passwordHash = sha256Fallback('admin123'); persistStore(); showToast('success', 'Reset admin to admin@playplex.tv / admin123.'); render(); } }, 'Reset Credentials'),
+              el('a', { href: '#/customer', onClick: function (e) { e.preventDefault(); navigateToHash('#/customer'); } }, 'Back to Customer')
+            ])
+          ])
+        ]);
+      }
+
+      function renderAdminSuite() {
+        if (!adminSession || !adminSession.email) return renderAdminLogin();
+
+        var groups = [];
+        state.channels.forEach(function (c) { var g = c.group || 'Live TV'; if (groups.indexOf(g) === -1) groups.push(g); });
+
+        var header = el('header', { className: 'app-header' }, [
+          el('div', { className: 'app-header-inner' }, [
+            el('div', { className: 'flex flex-wrap items-center gap-2' }, [
+              el('span', { className: 'font-bold text-lg' }, 'Playplex Admin'),
+              el('span', { className: 'badge badge-emerald font-mono' }, 'Stream Quality: Auto / Uncapped'),
+              el('span', { className: 'badge ' + firestoreSync.tone }, firestoreSync.status)
+            ]),
+            el('div', { className: 'flex flex-wrap items-center gap-2' }, [
+              el('button', {
+                type: 'button',
+                className: 'btn btn-xs ' + (state.checkoutEnabled !== false ? 'btn-emerald' : 'btn-amber-soft'),
+                onClick: function () {
+                  state.checkoutEnabled = state.checkoutEnabled === false ? true : false;
+                  persistStore(true);
+                  showToast('info', 'Payment checkout flow ' + (state.checkoutEnabled ? 'enabled' : 'disabled') + '.');
+                  render();
+                }
+              }, 'Checkout: ' + (state.checkoutEnabled !== false ? 'ON' : 'OFF')),
+              el('button', { type: 'button', className: 'btn btn-xs btn-outline', onClick: function () { syncFromFirestoreNow(true); } }, 'Sync Firebase'),
+              el('button', { type: 'button', className: 'btn btn-xs btn-emerald', onClick: function () { pushStoreToFirestore(true); } }, 'Push'),
+              el('button', { type: 'button', className: 'btn btn-xs btn-danger', onClick: function () { safeRemoveItem(ADMIN_SESSION_KEY); adminSession = null; navigateToHash('#/customer'); } }, 'Logout')
+            ])
+          ])
+        ]);
+
+        var tabs = el('div', { className: 'card flex flex-wrap gap-2' }, [
+          ['channels', 'Live TV & M3U Upload (' + state.channels.length + ')'],
+          ['packages', 'Packages & Trials (' + state.packages.length + ')'],
+          ['movies', 'Movies (' + state.movies.length + ')'],
+          ['users', 'Users (' + state.users.length + ')']
+        ].map(function (pair) {
+          return el('button', { type: 'button', className: 'btn btn-sm ' + (ui.adminTab === pair[0] ? 'btn-indigo' : 'btn-ghost'), onClick: function () { ui.adminTab = pair[0]; render(); } }, pair[1]);
+        }));
+
+        var tabBody;
+        if (ui.adminTab === 'channels') {
+          var cq = String(ui.adminChSearch || '').trim().toLowerCase();
+          var gf = ui.adminChGroupFilter || '';
+          var filteredCh = state.channels.filter(function (c) {
+            var matchText = !cq || String(c.name || '').toLowerCase().indexOf(cq) !== -1 || String(c.group || '').toLowerCase().indexOf(cq) !== -1;
+            var matchGroup = !gf || (c.group || 'Live TV') === gf;
+            return matchText && matchGroup;
+          });
+
+          tabBody = el('div', { className: 'space-y-4' }, [
+            el('div', { className: 'grid grid-cols-1 sm-grid-2 gap-4' }, [
+              el('div', { className: 'card space-y-3' }, [
+                el('div', { className: 'font-semibold' }, 'Local M3U / M3U8 File Upload'),
+                el('div', { className: 'text-xs text-muted' }, 'Upload a local .m3u or .m3u8 file. All channels are parsed client-side, saved to localStorage, and shown below for manual package assignment.'),
+                el('input', {
+                  type: 'file',
+                  accept: '.m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl',
+                  className: 'input input-sm',
+                  onChange: function (e) {
+                    var file = e.target.files && e.target.files[0];
+                    if (!file) return;
+                    var reader = new FileReader();
+                    reader.onload = function () {
+                      var parsed = parseM3uPlaylist(String(reader.result || ''), ui.m3uGroup || 'Live TV');
+                      if (!parsed.length) {
+                        ui.lastUploadStatus = 'Error: No valid stream URLs found in ' + file.name;
+                        showToast('error', ui.lastUploadStatus);
+                        render();
+                        return;
+                      }
+                      state.channels = state.channels.concat(parsed);
+                      ui.lastUploadCount = parsed.length;
+                      ui.lastUploadStatus = 'Success: Uploaded ' + parsed.length + ' channels from ' + file.name + '. Assign packages below.';
+                      persistStore();
+                      showToast('success', 'Uploaded ' + parsed.length + ' channels.');
+                      render();
+                    };
+                    reader.onerror = function () {
+                      ui.lastUploadStatus = 'Error: Could not read file.';
+                      showToast('error', ui.lastUploadStatus);
+                      render();
+                    };
+                    reader.readAsText(file);
+                  }
+                }),
+                ui.lastUploadStatus ? el('div', {
+                  className: 'card-elevated text-xs font-semibold ' + (ui.lastUploadStatus.indexOf('Error') === 0 ? 'text-danger' : 'text-emerald')
+                }, ui.lastUploadStatus) : null,
+                el('input', { className: 'input input-sm', placeholder: 'Default Group for Upload', value: ui.m3uGroup, onInput: function (e) { ui.m3uGroup = e.target.value; } }),
+                el('textarea', { className: 'textarea font-mono', placeholder: 'Or paste M3U / M3U8 text here...', onInput: function (e) { ui.m3uText = e.target.value; } }, ui.m3uText),
+                el('button', {
+                  type: 'button',
+                  className: 'btn btn-sm btn-emerald',
+                  onClick: function () {
+                    var parsed = parseM3uPlaylist(ui.m3uText, ui.m3uGroup || 'Live TV');
+                    if (!parsed.length) { showToast('error', 'No stream URLs found in pasted text.'); return; }
+                    state.channels = state.channels.concat(parsed);
+                    ui.m3uText = '';
+                    ui.lastUploadStatus = 'Success: Imported ' + parsed.length + ' channels from text. Assign packages below.';
+                    persistStore();
+                    showToast('success', 'Imported ' + parsed.length + ' channels.');
+                    render();
+                  }
+                }, 'Import Pasted M3U')
+              ]),
+              el('div', { className: 'card space-y-3' }, [
+                el('div', { className: 'font-semibold' }, ui.chForm.id ? 'Edit Live TV Channel' : 'Add Live TV Channel'),
+                el('input', { className: 'input input-sm', placeholder: 'Channel Name', value: ui.chForm.name, onInput: function (e) { ui.chForm.name = e.target.value; } }),
+                el('div', { className: 'grid grid-cols-2 gap-2' }, [
+                  el('input', { className: 'input input-sm', placeholder: 'Group (e.g. News)', value: ui.chForm.group, onInput: function (e) { ui.chForm.group = e.target.value; } }),
+                  el('input', { className: 'input input-sm', placeholder: 'Logo URL (optional)', value: ui.chForm.logoUrl, onInput: function (e) { ui.chForm.logoUrl = e.target.value; } })
+                ]),
+                el('input', { className: 'input input-sm', placeholder: 'Stream URL (.m3u8 / .mp4)', value: ui.chForm.url, onInput: function (e) { ui.chForm.url = e.target.value; } }),
+                el('div', { className: 'flex gap-2' }, [
+                  el('button', {
+                    type: 'button',
+                    className: 'btn btn-sm btn-indigo',
+                    onClick: function () {
+                      if (!ui.chForm.name.trim() || !ui.chForm.url.trim()) { showToast('error', 'Name and Stream URL required.'); return; }
+                      if (ui.chForm.id) {
+                        state.channels = state.channels.map(function (c) { return c.id === ui.chForm.id ? Object.assign({}, c, ui.chForm) : c; });
+                      } else {
+                        state.channels.push(Object.assign({}, ui.chForm, { id: 'ch-' + Date.now().toString(36) }));
+                      }
+                      ui.chForm = { id: '', name: '', group: 'News', bitrate: 'Auto', logoUrl: '', url: '' };
+                      persistStore();
+                      showToast('success', 'Channel saved. Toggle packages below.');
+                      render();
+                    }
+                  }, ui.chForm.id ? 'Update Channel' : 'Save Channel'),
+                  ui.chForm.id ? el('button', { type: 'button', className: 'btn btn-sm btn-outline', onClick: function () { ui.chForm = { id: '', name: '', group: 'News', bitrate: 'Auto', logoUrl: '', url: '' }; render(); } }, 'Cancel') : null
+                ])
+              ])
+            ]),
+            el('div', { className: 'card space-y-3' }, [
+              el('div', { className: 'flex flex-wrap items-center justify-between gap-2' }, [
+                el('div', { className: 'flex flex-wrap items-center gap-2' }, [
+                  el('input', { className: 'input input-sm', style: 'width:220px;', placeholder: 'Search channels...', value: ui.adminChSearch, onInput: function (e) { ui.adminChSearch = e.target.value; render(); } }),
+                  el('select', { className: 'select select-sm', style: 'width:160px;', value: gf, onChange: function (e) { ui.adminChGroupFilter = e.target.value; render(); } },
+                    [el('option', { value: '' }, 'All Groups')].concat(groups.map(function (g) { return el('option', { value: g }, g); }))),
+                  el('div', { className: 'flex gap-1' }, [
+                    el('button', { type: 'button', className: 'btn btn-xs ' + (ui.adminChLayout === 'big' ? 'btn-indigo' : 'btn-outline'), onClick: function () { ui.adminChLayout = 'big'; render(); } }, 'Big'),
+                    el('button', { type: 'button', className: 'btn btn-xs ' + (ui.adminChLayout === 'small' ? 'btn-indigo' : 'btn-outline'), onClick: function () { ui.adminChLayout = 'small'; render(); } }, 'Small'),
+                    el('button', { type: 'button', className: 'btn btn-xs ' + (ui.adminChLayout === 'table' ? 'btn-indigo' : 'btn-outline'), onClick: function () { ui.adminChLayout = 'table'; render(); } }, 'List')
+                  ])
+                ]),
+                el('button', {
+                  type: 'button', className: 'btn btn-xs btn-danger',
+                  onClick: function () {
+                    requestConfirm('Delete All Channels', 'Remove all ' + state.channels.length + ' channels?', 'Delete All', function () {
+                      state.channels = []; ui.selectedChannelIds = []; persistStore(); showToast('success', 'All channels deleted.');
+                    });
+                  }
+                }, 'Delete All')
+              ]),
+              ui.adminChLayout !== 'table'
+                ? el('div', { className: ui.adminChLayout === 'small' ? 'ch-grid-small' : 'ch-grid-big' }, filteredCh.slice(0, 200).map(function (c) {
+                    var isOnline = Boolean(String(c.url || '').trim());
+                    return el('div', { className: 'card-elevated space-y-2' }, [
+                      el('div', { className: 'flex items-center justify-between gap-2' }, [
+                        el('div', { className: 'flex items-center gap-2 min-w-0' }, [
+                          c.logoUrl ? el('img', { src: c.logoUrl, alt: c.name, className: 'ch-logo', style: ui.adminChLayout === 'small' ? 'width:28px;height:28px;' : 'width:44px;height:44px;' }) : null,
+                          el('div', { className: 'min-w-0' }, [
+                            el('div', { className: 'font-semibold text-sm truncate' }, c.name),
+                            el('div', { className: 'text-xs text-muted' }, (c.group || 'Live TV') + ' • Auto')
+                          ])
+                        ]),
+                        el('span', { className: 'badge ' + (isOnline ? 'badge-emerald' : 'badge-danger') }, isOnline ? 'Online' : 'Offline')
+                      ]),
+                      el('div', { className: 'flex flex-wrap' }, state.packages.map(function (pkg) {
+                        var assigned = isChannelAssignedToPackage(c.id, pkg);
+                        return el('label', {
+                          className: 'pkg-pill-check' + (assigned ? ' assigned' : ''),
+                          title: 'Toggle ' + c.name + ' in ' + pkg.name
+                        }, [
+                          el('input', { type: 'checkbox', checked: assigned, onChange: function () { toggleChannelInPackage(c.id, pkg.id); } }),
+                          el('span', null, pkg.name)
+                        ]);
+                      })),
+                      el('div', { className: 'flex gap-1' }, [
+                        el('button', { type: 'button', className: 'btn btn-xs btn-outline', onClick: function () { ui.chForm = Object.assign({}, c); render(); } }, 'Edit'),
+                        el('button', { type: 'button', className: 'btn btn-xs btn-danger-soft', onClick: function () {
+                          state.channels = state.channels.filter(function (x) { return x.id !== c.id; });
+                          persistStore();
+                          showToast('success', 'Deleted ' + c.name);
+                          render();
+                        } }, 'Delete')
+                      ])
+                    ]);
+                  }))
+                : el('div', { className: 'table-wrap' }, [
+                el('table', null, [
+                  el('thead', null, [
+                    el('tr', null, [
+                      el('th', null, 'Channel'),
+                      el('th', null, 'Monitor'),
+                      el('th', null, 'Group'),
+                      el('th', null, 'Manual Package Assignment (click to toggle)'),
+                      el('th', null, 'Actions')
+                    ])
+                  ]),
+                  el('tbody', null, filteredCh.slice(0, 200).map(function (c) {
+                    var isOnline = Boolean(String(c.url || '').trim());
+                    return el('tr', null, [
+                      el('td', null, el('div', { className: 'flex items-center gap-2' }, [
+                        c.logoUrl ? el('img', { src: c.logoUrl, alt: c.name, className: 'ch-logo', style: 'width:32px;height:32px;' }) : null,
+                        el('span', { className: 'font-semibold' }, c.name)
+                      ])),
+                      el('td', null, el('span', { className: 'badge ' + (isOnline ? 'badge-emerald' : 'badge-danger') }, isOnline ? 'Online' : 'Offline')),
+                      el('td', { className: 'text-muted' }, c.group || 'Live TV'),
+                      el('td', null, el('div', { className: 'flex flex-wrap' }, state.packages.map(function (pkg) {
+                        var assigned = isChannelAssignedToPackage(c.id, pkg);
+                        return el('label', {
+                          className: 'pkg-pill-check' + (assigned ? ' assigned' : ''),
+                          title: 'Toggle ' + c.name + ' in ' + pkg.name
+                        }, [
+                          el('input', {
+                            type: 'checkbox',
+                            checked: assigned,
+                            onChange: function () { toggleChannelInPackage(c.id, pkg.id); }
+                          }),
+                          el('span', null, pkg.name)
+                        ]);
+                      }))),
+                      el('td', null, el('div', { className: 'flex gap-1' }, [
+                        el('button', { type: 'button', className: 'btn btn-xs btn-outline', onClick: function () { ui.chForm = Object.assign({}, c); render(); } }, 'Edit'),
+                        el('button', { type: 'button', className: 'btn btn-xs btn-danger-soft', onClick: function () {
+                          state.channels = state.channels.filter(function (x) { return x.id !== c.id; });
+                          persistStore();
+                          showToast('success', 'Deleted ' + c.name);
+                          render();
+                        } }, 'Delete')
+                      ]))
+                    ]);
+                  }))
+                ])
+              ])
+            ])
+          ]);
+        } else if (ui.adminTab === 'packages') {
+          function resetPkgForm() {
+            ui.pkgForm = { id: '', name: '', price: '0', isTrial: false, durationDays: '30', maxDevices: '2', description: '', active: true, entitlementMode: 'all', allowedGroups: [], allowedChannelIds: [] };
+          }
+          tabBody = el('div', { className: 'space-y-4' }, [
+            el('div', { className: 'card space-y-3' }, [
+              el('div', { className: 'font-semibold' }, ui.pkgForm.id ? 'Edit Package' : 'Create Package'),
+              el('div', { className: 'grid grid-cols-1 sm-grid-2 gap-2' }, [
+                el('div', null, [
+                  el('label', { className: 'label' }, 'Package Name'),
+                  el('input', { className: 'input input-sm', placeholder: 'e.g. Monthly Pro', value: ui.pkgForm.name, onInput: function (e) { ui.pkgForm.name = e.target.value; } })
+                ]),
+                el('div', null, [
+                  el('label', { className: 'label' }, 'Price (USD)'),
+                  el('input', { type: 'number', step: '0.01', className: 'input input-sm', value: ui.pkgForm.price, onInput: function (e) { ui.pkgForm.price = e.target.value; } })
+                ]),
+                el('div', null, [
+                  el('label', { className: 'label' }, 'Duration (Days)'),
+                  el('input', { type: 'number', min: '1', className: 'input input-sm', value: ui.pkgForm.durationDays, onInput: function (e) { ui.pkgForm.durationDays = e.target.value; } })
+                ]),
+                el('div', null, [
+                  el('label', { className: 'label' }, 'Max Devices'),
+                  el('input', { type: 'number', min: '1', className: 'input input-sm', value: ui.pkgForm.maxDevices, onInput: function (e) { ui.pkgForm.maxDevices = e.target.value; } })
+                ])
+              ]),
+              el('div', null, [
+                el('label', { className: 'label' }, 'Description'),
+                el('input', { className: 'input input-sm', placeholder: 'Short package summary...', value: ui.pkgForm.description, onInput: function (e) { ui.pkgForm.description = e.target.value; } })
+              ]),
+              el('div', { className: 'flex flex-wrap items-center gap-4 text-xs' }, [
+                el('label', { className: 'check-row' }, [
+                  el('input', { type: 'checkbox', checked: Boolean(ui.pkgForm.isTrial), onChange: function (e) { ui.pkgForm.isTrial = e.target.checked; } }),
+                  el('span', null, 'Free Trial')
+                ]),
+                el('label', { className: 'check-row' }, [
+                  el('input', { type: 'checkbox', checked: ui.pkgForm.active !== false, onChange: function (e) { ui.pkgForm.active = e.target.checked; } }),
+                  el('span', null, 'Active')
+                ]),
+                el('div', { className: 'flex items-center gap-2' }, [
+                  el('span', { className: 'text-muted font-semibold' }, 'Channel Access:'),
+                  el('select', { className: 'select select-sm', style: 'width:150px;', value: ui.pkgForm.entitlementMode || 'all', onChange: function (e) { ui.pkgForm.entitlementMode = e.target.value; render(); } }, [
+                    el('option', { value: 'all' }, 'All Channels'),
+                    el('option', { value: 'channels' }, 'Assigned Channels Only')
+                  ])
+                ])
+              ]),
+              el('div', { className: 'flex gap-2' }, [
+                el('button', {
+                  type: 'button',
+                  className: 'btn btn-sm btn-indigo',
+                  onClick: function () {
+                    var name = String(ui.pkgForm.name || '').trim();
+                    if (!name) { showToast('error', 'Package name is required.'); return; }
+                    var pkgObj = {
+                      id: ui.pkgForm.id || ('pkg-' + Date.now().toString(36)),
+                      name: name,
+                      price: Math.max(0, Number(ui.pkgForm.price) || 0),
+                      isTrial: Boolean(ui.pkgForm.isTrial),
+                      durationDays: Math.max(1, parseInt(ui.pkgForm.durationDays, 10) || 1),
+                      maxDevices: Math.max(1, parseInt(ui.pkgForm.maxDevices, 10) || 1),
+                      description: String(ui.pkgForm.description || '').trim(),
+                      active: ui.pkgForm.active !== false,
+                      entitlementMode: ui.pkgForm.entitlementMode === 'channels' ? 'channels' : 'all',
+                      allowedGroups: Array.isArray(ui.pkgForm.allowedGroups) ? ui.pkgForm.allowedGroups.slice() : [],
+                      allowedChannelIds: Array.isArray(ui.pkgForm.allowedChannelIds) ? ui.pkgForm.allowedChannelIds.slice() : []
+                    };
+                    if (ui.pkgForm.id) {
+                      state.packages = state.packages.map(function (p) { return p.id === pkgObj.id ? pkgObj : p; });
+                      showToast('success', 'Updated package: ' + pkgObj.name);
+                    } else {
+                      state.packages.push(pkgObj);
+                      showToast('success', 'Created package: ' + pkgObj.name);
+                    }
+                    resetPkgForm();
+                    persistStore(true);
+                    render();
+                  }
+                }, ui.pkgForm.id ? 'Update Package' : 'Create Package'),
+                ui.pkgForm.id ? el('button', { type: 'button', className: 'btn btn-sm btn-outline', onClick: function () { resetPkgForm(); render(); } }, 'Cancel') : null
+              ])
+            ]),
+            el('div', { className: 'grid grid-cols-1 sm-grid-2 gap-3' }, state.packages.map(function (p) {
+              return el('div', { className: 'card space-y-2' }, [
+                el('div', { className: 'flex items-center justify-between gap-2' }, [
+                  el('span', { className: 'font-bold' }, p.name),
+                  el('div', { className: 'flex items-center gap-1' }, [
+                    p.isTrial ? el('span', { className: 'badge badge-amber' }, 'Trial') : null,
+                    el('span', { className: 'badge ' + (p.active !== false ? 'badge-emerald' : 'badge-danger') }, p.active !== false ? 'Active' : 'Hidden')
+                  ])
+                ]),
+                el('div', { className: 'text-xs text-muted' }, '$' + Number(p.price || 0).toFixed(2) + ' • ' + p.durationDays + ' days • ' + p.maxDevices + ' devices • ' + (p.entitlementMode === 'channels' ? ((p.allowedChannelIds || []).length + ' channels') : 'All Channels')),
+                p.description ? el('div', { className: 'text-xs text-secondary' }, p.description) : null,
+                el('div', { className: 'flex gap-2 pt-1' }, [
+                  el('button', {
+                    type: 'button',
+                    className: 'btn btn-xs btn-outline',
+                    onClick: function () {
+                      ui.pkgForm = {
+                        id: p.id,
+                        name: p.name || '',
+                        price: String(p.price != null ? p.price : 0),
+                        isTrial: Boolean(p.isTrial),
+                        durationDays: String(p.durationDays || 1),
+                        maxDevices: String(p.maxDevices || 1),
+                        description: p.description || '',
+                        active: p.active !== false,
+                        entitlementMode: p.entitlementMode === 'channels' ? 'channels' : 'all',
+                        allowedGroups: Array.isArray(p.allowedGroups) ? p.allowedGroups.slice() : [],
+                        allowedChannelIds: Array.isArray(p.allowedChannelIds) ? p.allowedChannelIds.slice() : []
+                      };
+                      render();
+                    }
+                  }, 'Edit'),
+                  el('button', {
+                    type: 'button',
+                    className: 'btn btn-xs btn-danger-soft',
+                    onClick: function () {
+                      if (state.packages.length <= 1) { showToast('error', 'Keep at least one package.'); return; }
+                      requestConfirm('Delete Package', 'Delete "' + p.name + '"?', 'Delete', function () {
+                        state.packages = state.packages.filter(function (x) { return x.id !== p.id; });
+                        if (ui.pkgForm.id === p.id) resetPkgForm();
+                        persistStore(true);
+                        showToast('success', 'Deleted package: ' + p.name);
+                      });
+                    }
+                  }, 'Delete')
+                ])
+              ]);
+            }))
+          ]);
+        } else if (ui.adminTab === 'movies') {
+          tabBody = el('div', { className: 'card space-y-3' }, [
+            el('div', { className: 'font-semibold' }, 'Movies (' + state.movies.length + ')'),
+            el('div', { className: 'text-xs text-muted' }, 'All movie streams play at automatic adaptive quality.')
+          ]);
+        } else {
+          tabBody = el('div', { className: 'space-y-4' }, [
+            el('div', { className: 'card space-y-3' }, [
+              el('div', { className: 'font-semibold' }, 'Create Customer Account'),
+              el('div', { className: 'grid grid-cols-1 sm-grid-2 gap-2' }, [
+                el('div', null, [
+                  el('label', { className: 'label' }, 'Customer Email'),
+                  el('input', { type: 'email', className: 'input input-sm', placeholder: 'customer@example.com', value: ui.userForm.email, onInput: function (e) { ui.userForm.email = e.target.value; } })
+                ]),
+                el('div', null, [
+                  el('label', { className: 'label' }, 'Password (4+ chars)'),
+                  el('input', { type: 'password', className: 'input input-sm', placeholder: '••••••••', value: ui.userForm.password, onInput: function (e) { ui.userForm.password = e.target.value; } })
+                ]),
+                el('div', null, [
+                  el('label', { className: 'label' }, 'Package'),
+                  el('select', { className: 'select select-sm', value: ui.userForm.packageId, onChange: function (e) { ui.userForm.packageId = e.target.value; } },
+                    state.packages.map(function (p) { return el('option', { value: p.id }, p.name); }))
+                ]),
+                el('div', null, [
+                  el('label', { className: 'label' }, 'Duration (Days)'),
+                  el('input', { type: 'number', min: '1', className: 'input input-sm', value: ui.userForm.days, onInput: function (e) { ui.userForm.days = e.target.value; } })
+                ])
+              ]),
+              el('button', {
+                type: 'button',
+                className: 'btn btn-sm btn-indigo',
+                onClick: function () {
+                  var email = String(ui.userForm.email || '').trim().toLowerCase();
+                  var pass = String(ui.userForm.password || '');
+                  if (!email || pass.length < 4) { showToast('error', 'Enter email and password (4+ chars).'); return; }
+                  if (state.users.some(function (u) { return String(u.email || '').toLowerCase() === email; })) {
+                    showToast('error', 'User already exists.');
+                    return;
+                  }
+                  var days = Math.max(1, parseInt(ui.userForm.days, 10) || 30);
+                  state.users.push({
+                    id: 'usr-' + Date.now().toString(36),
+                    email: email,
+                    password: pass,
+                    passwordHash: sha256Fallback(pass),
+                    packageId: ui.userForm.packageId || (state.packages[0] && state.packages[0].id) || 'pkg-trial',
+                    expiresAt: Date.now() + days * 86400000,
+                    active: true,
+                    devices: []
+                  });
+                  ui.userForm = { email: '', password: '', packageId: ui.userForm.packageId || 'pkg-trial', days: '30', active: true };
+                  persistStore(true);
+                  showToast('success', 'Created customer account: ' + email);
+                  render();
+                }
+              }, 'Create User')
+            ]),
+            el('div', { className: 'card space-y-3' }, [
+              el('div', { className: 'font-semibold' }, 'Customers List (' + state.users.length + ')'),
+              state.users.length === 0
+                ? el('div', { className: 'text-xs text-muted' }, 'No customer accounts yet. Create one above or register on the customer screen.')
+                : el('div', { className: 'table-wrap' }, [
+                    el('table', null, [
+                      el('thead', null, [
+                        el('tr', null, [
+                          el('th', null, 'Email'),
+                          el('th', null, 'Password'),
+                          el('th', null, 'Package'),
+                          el('th', null, 'Devices'),
+                          el('th', null, 'Status'),
+                          el('th', null, 'Actions')
+                        ])
+                      ]),
+                      el('tbody', null, state.users.map(function (u) {
+                        var pkg = getPackageById(u.packageId);
+                        return el('tr', null, [
+                          el('td', { className: 'font-semibold' }, u.email),
+                          el('td', { className: 'font-mono text-xs text-secondary' }, u.password ? String(u.password) : '•••• (saved prior)'),
+                          el('td', null, el('select', {
+                            className: 'select select-sm',
+                            value: u.packageId,
+                            onChange: function (e) {
+                              u.packageId = e.target.value;
+                              persistStore(true);
+                              showToast('success', 'Updated package for ' + u.email);
+                              render();
+                            }
+                          }, state.packages.map(function (p) { return el('option', { value: p.id }, p.name); }))),
+                          el('td', null, el('span', { className: 'badge ' + (getUserDevices(u).length >= getUserMaxDevices(u) ? 'badge-amber' : 'badge-indigo') }, getUserDevices(u).length + '/' + getUserMaxDevices(u))),
+                          el('td', null, el('span', { className: 'badge ' + (isUserSubscriptionActive(u) ? 'badge-emerald' : 'badge-danger') }, isUserSubscriptionActive(u) ? 'Active' : 'Expired')),
+                          el('td', null, el('div', { className: 'flex gap-1' }, [
+                            el('button', {
+                              type: 'button',
+                              className: 'btn btn-xs btn-amber-soft',
+                              onClick: function () {
+                                requestConfirm('Clear Connected Devices', 'Clear all connected devices for ' + u.email + '?', 'Clear Devices', function () {
+                                  clearUserDevices(u.id);
+                                  showToast('success', 'Cleared connected devices for ' + u.email);
+                                });
+                              }
+                            }, 'Clear Devices'),
+                            el('button', {
+                              type: 'button',
+                              className: 'btn btn-xs btn-danger-soft',
+                              onClick: function () {
+                                state.users = state.users.filter(function (x) { return x.id !== u.id; });
+                                persistStore(true);
+                                showToast('success', 'Removed ' + u.email);
+                                render();
+                              }
+                            }, 'Delete')
+                          ]))
+                        ]);
+                      }))
+                    ])
+                  ])
+            ])
+          ]);
+        }
+
+        var onlineCount = state.channels.filter(function (c) { return Boolean(String(c.url || '').trim()); }).length;
+        var monitorBar = el('div', { className: 'card flex flex-wrap items-center justify-between gap-2' }, [
+          el('div', { className: 'flex flex-wrap items-center gap-3 text-xs' }, [
+            el('span', { className: 'badge badge-emerald' }, [
+              el('span', { className: 'monitor-dot' }),
+              'Live Monitors: ' + onlineCount + '/' + state.channels.length + ' Online'
+            ]),
+            el('span', { className: 'badge badge-indigo font-mono' }, 'IP: ' + (publicIp || 'Detecting...')),
+            el('span', { className: 'text-muted' }, 'Last sync: ' + (firestoreSync.lastSyncAt ? new Date(firestoreSync.lastSyncAt).toLocaleTimeString() : (state.updatedAt ? new Date(state.updatedAt).toLocaleTimeString() : 'Local')))
+          ]),
+          el('div', { className: 'flex flex-wrap items-center gap-2' }, [
+            el('button', {
+              type: 'button',
+              className: 'btn btn-xs btn-outline',
+              onClick: function () { syncFromFirestoreNow(true); }
+            }, 'Manual Sync'),
+            el('button', {
+              type: 'button',
+              className: 'btn btn-xs btn-emerald',
+              onClick: function () { pushStoreToFirestore(true); }
+            }, 'Manual Push'),
+            el('button', {
+              type: 'button',
+              className: 'btn btn-xs btn-outline',
+              onClick: function () { probeLiveMonitors(); fetchPublicIp(); showToast('info', 'Refreshed IP & live monitors.'); render(); }
+            }, 'Refresh Monitors')
+          ])
+        ]);
+
+        return el('div', { className: 'min-h-screen flex flex-col' }, [
+          header,
+          el('main', { className: 'main-pad space-y-4 flex-1' }, [monitorBar, tabs, tabBody])
+        ]);
+      }
+
+      function renderCheckoutModal() {
+        var cfg = ui.checkoutModal;
+        if (!cfg) return null;
+        var pkg = getPackageById(cfg.packageId) || DEFAULT_PACKAGES[0];
+        var cardNameInput;
+        return el('div', { className: 'modal-backdrop' }, [
+          el('div', { className: 'modal-card space-y-4', style: 'max-width:440px;' }, [
+            el('div', { className: 'flex items-center justify-between' }, [
+              el('div', { className: 'font-bold text-lg' }, 'Complete Checkout'),
+              el('span', { className: 'badge badge-indigo' }, '$' + Number(pkg.price || 0).toFixed(2))
+            ]),
+            el('div', { className: 'text-sm text-secondary' }, 'Package: ' + pkg.name + ' (' + pkg.durationDays + ' days)'),
+            el('div', null, [
+              el('label', { className: 'label' }, 'Billing Name / Reference'),
+              cardNameInput = el('input', { className: 'input input-sm', placeholder: cfg.email, value: cfg.email })
+            ]),
+            el('div', { className: 'flex justify-end gap-2' }, [
+              el('button', { type: 'button', className: 'btn btn-sm btn-outline', onClick: function () { ui.checkoutModal = null; render(); } }, 'Cancel'),
+              el('button', {
+                type: 'button',
+                className: 'btn btn-sm btn-emerald',
+                onClick: function () {
+                  var user = null;
+                  if (cfg.isNewAccount) {
+                    user = {
+                      id: 'usr-' + Date.now().toString(36),
+                      email: cfg.email,
+                      password: cfg.password,
+                      passwordHash: cfg.passwordHash,
+                      packageId: pkg.id,
+                      expiresAt: Date.now() + (Number(pkg.durationDays) || 30) * 86400000,
+                      active: true,
+                      devices: [{ id: getDeviceId(), label: navigator.platform || 'WebView', lastSeen: Date.now() }],
+                      invoices: []
+                    };
+                    state.users.push(user);
+                  } else {
+                    user = state.users.find(function (u) { return String(u.email || '').toLowerCase() === String(cfg.email || '').toLowerCase(); });
+                  }
+                  if (!user) { ui.checkoutModal = null; render(); return; }
+                  var inv = activatePackageForUser(user, pkg, true);
+                  if (cfg.isNewAccount) {
+                    customerSession = { email: user.email, loggedInAt: Date.now() };
+                    safeSetItem(CUSTOMER_SESSION_KEY, JSON.stringify(customerSession));
+                  }
+                  ui.checkoutModal = null;
+                  ui.invoiceModal = inv;
+                  showToast('success', 'Payment finished. Invoice ' + inv.id + ' generated.');
+                  render();
+                }
+              }, 'Finish Payment')
+            ])
+          ])
+        ]);
+      }
+
+      function renderInvoiceModal() {
+        var inv = ui.invoiceModal;
+        if (!inv) return null;
+        return el('div', { className: 'modal-backdrop' }, [
+          el('div', { className: 'modal-card space-y-4', style: 'max-width:480px;' }, [
+            el('div', { className: 'flex items-center justify-between' }, [
+              el('div', { className: 'font-bold text-lg' }, 'Playplex Invoice'),
+              el('span', { className: 'badge badge-emerald font-mono' }, inv.id)
+            ]),
+            el('div', { className: 'card-elevated space-y-1 text-sm' }, [
+              el('div', null, 'Customer: ' + inv.email),
+              el('div', null, 'Package: ' + inv.packageName),
+              el('div', null, 'Amount Paid: $' + Number(inv.amount || 0).toFixed(2)),
+              el('div', null, 'Method: ' + (inv.method || 'Checkout')),
+              el('div', { className: 'text-xs text-muted' }, 'Issued: ' + new Date(Number(inv.issuedAt || Date.now())).toLocaleString())
+            ]),
+            el('div', { className: 'flex justify-end gap-2' }, [
+              el('button', { type: 'button', className: 'btn btn-sm btn-outline', onClick: function () { ui.invoiceModal = null; render(); } }, 'Close'),
+              el('button', { type: 'button', className: 'btn btn-sm btn-indigo', onClick: function () { try { window.print(); } catch (_e) {} } }, 'Print Invoice')
+            ])
+          ])
+        ]);
+      }
+
+      function renderConfirmModal() {
+        var cfg = ui.confirmDialog;
+        if (!cfg) return null;
+        return el('div', { className: 'modal-backdrop' }, [
+          el('div', { className: 'modal-card space-y-4', style: 'max-width:420px;' }, [
+            el('div', { className: 'font-bold text-lg' }, cfg.title),
+            el('div', { className: 'text-sm text-secondary' }, cfg.message),
+            el('div', { className: 'flex justify-end gap-2' }, [
+              el('button', { type: 'button', className: 'btn btn-sm btn-outline', onClick: function () { ui.confirmDialog = null; render(); } }, 'Cancel'),
+              el('button', { type: 'button', className: 'btn btn-sm btn-danger', onClick: function () { var fn = cfg.onConfirm; ui.confirmDialog = null; if (typeof fn === 'function') fn(); render(); } }, cfg.confirmLabel)
+            ])
+          ])
+        ]);
+      }
+
+      function render() {
+        var root = document.getElementById('app');
+        if (!root) return;
+        root.innerHTML = '';
+        root.appendChild(getRouteMode() === 'admin' ? renderAdminSuite() : renderCustomerDashboard());
+        var checkoutNode = renderCheckoutModal();
+        if (checkoutNode) root.appendChild(checkoutNode);
+        var invoiceNode = renderInvoiceModal();
+        if (invoiceNode) root.appendChild(invoiceNode);
+        var isLoginScreenNow = (getRouteMode() !== 'admin' && !customerSession) || (getRouteMode() === 'admin' && !adminSession);
+        if (!ui.activeMedia && !isLoginScreenNow) {
+          var isAdminMode = getRouteMode() === 'admin';
+          var hasCustomerNav = !isAdminMode && Boolean(getCurrentCustomerUser());
+          var syncBanner = el('div', { className: 'bg-sync-banner' + (hasCustomerNav ? ' has-nav' : '') }, [
+            el('span', { className: 'text-xs text-secondary' },
+              'Background Firebase sync is active (no re-login required). If sync has not updated, press Sync Now.' +
+              (firestoreSync.lastSyncAt ? (' • Updated ' + new Date(firestoreSync.lastSyncAt).toLocaleTimeString()) : '')
+            ),
+            el('button', {
+              type: 'button',
+              className: 'btn btn-xs btn-outline',
+              onClick: function () { syncFromFirestoreNow(true); }
+            }, 'Sync Now')
+          ]);
+          root.appendChild(syncBanner);
+        }
+        var confirmNode = renderConfirmModal();
+        if (confirmNode) root.appendChild(confirmNode);
+      }
+
+      function probeLiveMonitors() {
+        var now = Date.now();
+        state.channels.forEach(function (ch) {
+          var hasUrl = Boolean(String(ch.url || '').trim());
+          ui.monitorStatus[ch.id] = {
+            online: hasUrl,
+            label: hasUrl ? 'Online' : 'Offline',
+            checkedAt: now
+          };
+        });
+        ui.monitorLastChecked = now;
+      }
+
+      function fetchPublicIp() {
+        try {
+          var opts = {};
+          var ctrl = null;
+          if (typeof AbortController === 'function') {
+            ctrl = new AbortController();
+            opts.signal = ctrl.signal;
+            setTimeout(function () { try { ctrl.abort(); } catch (_e) {} }, 4000);
+          }
+          fetch('https://api.ipify.org?format=json', opts)
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+              if (d && d.ip) {
+                publicIp = String(d.ip);
+                if (!ui.activeMedia) render();
+              }
+            })
+            .catch(function () {});
+        } catch (_e) {}
+      }
+
+      function initApp() {
+        loadSessions();
+        syncFromStorage();
+        probeLiveMonitors();
+        try {
+          render();
+        } catch (err) {
+          var app = document.getElementById('app');
+          if (app) {
+            app.innerHTML = '<div class="auth-shell"><div class="auth-card space-y-3"><div class="font-bold text-lg text-danger">Render Error</div><div class="text-xs font-mono">' + String(err && err.message || err) + '</div></div></div>';
+          }
+        }
+        fetchPublicIp();
+        try {
+          if (typeof window.BroadcastChannel === 'function') {
+            syncChannel = new window.BroadcastChannel(BROADCAST_NAME);
+            syncChannel.onmessage = function (ev) {
+              if (!isSyncingFromStore && ev && ev.data && ev.data.type === 'store-updated') {
+                syncFromStorage();
+                probeLiveMonitors();
+                render();
+              }
+            };
+          }
+        } catch (_e) {}
+        window.addEventListener('storage', function (ev) {
+          if (ev && ev.key === STORE_KEY) {
+            syncFromStorage();
+            probeLiveMonitors();
+            render();
+          }
+        });
+        window.addEventListener('hashchange', render);
+        setInterval(function () {
+          probeLiveMonitors();
+          if (ui.activeMedia) return; // Never wipe active video player DOM
+          var isLoginScreen = (getRouteMode() !== 'admin' && !customerSession) || (getRouteMode() === 'admin' && !adminSession);
+          if (isLoginScreen) return; // Keep login screen steady while user types
+          if (firestoreSync.db) {
+            syncFromFirestoreNow(false);
+          } else {
+            syncFromStorage();
+            render();
+          }
+        }, 15000);
+        try { if (typeof window.__playplexInitFirestore === 'function') window.__playplexInitFirestore(); } catch (_e) {}
+      }
+
+      initApp();
+    })();
+  </script>
+</body>
+</html>
