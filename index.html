@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Playplex</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background-color: #0f172a;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen antialiased">
+
+  <!-- ==================== CUSTOMER PORTAL (#/) ==================== -->
+  <div id="customer-root" style="display: none;">
+
+    <!-- Maintenance Mode Overlay -->
+    <div id="maintenance-overlay" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-6 text-center">
+      <div class="max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-8 shadow-2xl">
+        <div class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-yellow-400/20 text-yellow-400 flex items-center justify-center text-2xl font-bold">!</div>
+        <h2 class="text-2xl font-bold text-white mb-2">Under Maintenance</h2>
+        <p class="text-slate-400 text-sm">Playplex is currently undergoing scheduled maintenance. Please check back shortly.</p>
+      </div>
+    </div>
+
+    <!-- Customer Login View -->
+    <div id="customer-login-view" class="min-h-screen flex items-center justify-center px-4 py-10">
+      <div class="w-full max-w-sm">
+        <div class="flex flex-col items-center mb-8">
+          <div class="w-14 h-14 rounded-2xl bg-yellow-400 mb-3 shadow-lg shadow-yellow-400/20"></div>
+          <h1 class="text-3xl font-extrabold tracking-tight text-white">Playplex</h1>
+          <p class="text-lg font-semibold text-white mt-3">Welcome back</p>
+          <p class="text-sm text-slate-400 text-center mt-1">Sign in with your service number to start watching</p>
+        </div>
+
+        <form id="customer-login-form" class="bg-slate-800/80 border border-slate-700 rounded-2xl p-6 space-y-4 shadow-xl">
+          <div>
+            <label class="block text-xs font-semibold tracking-wider text-slate-400 uppercase mb-1.5">Service Number</label>
+            <input id="cust-service-input" type="text" placeholder="PX-884021"
+              class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-yellow-400" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold tracking-wider text-slate-400 uppercase mb-1.5">Password</label>
+            <div class="relative">
+              <input id="cust-pass-input" type="password" placeholder="••••••••"
+                class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 pr-16 text-white placeholder-slate-500 focus:outline-none focus:border-yellow-400" />
+              <button type="button" id="cust-pass-toggle"
+                class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 hover:text-yellow-400">
+                Show
+              </button>
+            </div>
+          </div>
+
+          <button type="submit"
+            class="w-full bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold py-3 rounded-xl transition cursor-pointer">
+            Log In
+          </button>
+
+          <div class="relative flex py-1 items-center">
+            <div class="flex-grow border-t border-slate-700"></div>
+            <span class="flex-shrink mx-3 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">New to Playplex?</span>
+            <div class="flex-grow border-t border-slate-700"></div>
+          </div>
+
+          <button type="button" id="cust-register-btn"
+            class="w-full bg-slate-900 hover:bg-slate-700 border border-slate-700 text-white font-semibold py-2.5 rounded-xl transition">
+            Register
+          </button>
+
+          <button type="button" id="cust-guest-btn"
+            class="w-full border border-yellow-400/50 hover:bg-yellow-400/10 text-yellow-400 font-semibold py-2.5 rounded-xl transition">
+            Explore as Guest
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Customer App View (Post-Login) -->
+    <div id="customer-app-view" class="hidden min-h-screen flex flex-col">
+      <header class="sticky top-0 z-30 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-4">
+          <div class="flex items-center gap-2">
+            <div class="w-8 h-8 rounded-lg bg-yellow-400"></div>
+            <span class="font-extrabold text-xl tracking-tight text-white">Playplex</span>
+          </div>
+          <nav class="hidden sm:flex items-center gap-2">
+            <button data-tab="Home" class="nav-tab px-4 py-1.5 rounded-full text-sm font-bold bg-yellow-400 text-slate-950">Home</button>
+            <button data-tab="TV" class="nav-tab px-4 py-1.5 rounded-full text-sm font-semibold text-slate-300 hover:text-white">TV</button>
+            <button data-tab="Videoclub" class="nav-tab px-4 py-1.5 rounded-full text-sm font-semibold text-slate-300 hover:text-white">Videoclub</button>
+          </nav>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <button id="open-search-btn" title="Search" class="p-2 rounded-full hover:bg-slate-800 text-slate-300">🔍</button>
+          <span title="Connected" class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"></span>
+          <button id="open-settings-btn" title="Settings" class="p-2 rounded-full hover:bg-slate-800 text-slate-300">⚙️</button>
+          <span id="active-profile-badge" class="hidden sm:inline-block bg-slate-800 border border-slate-700 text-xs font-semibold px-3 py-1.5 rounded-full text-yellow-400">
+            Alice Vance
+          </span>
+        </div>
+      </header>
+
+      <!-- Mobile Tabs -->
+      <div class="sm:hidden flex items-center gap-2 px-4 py-2 border-b border-slate-800 bg-slate-900">
+        <button data-tab="Home" class="nav-tab px-4 py-1 rounded-full text-xs font-bold bg-yellow-400 text-slate-950">Home</button>
+        <button data-tab="TV" class="nav-tab px-4 py-1 rounded-full text-xs font-semibold text-slate-300">TV</button>
+        <button data-tab="Videoclub" class="nav-tab px-4 py-1 rounded-full text-xs font-semibold text-slate-300">Videoclub</button>
+      </div>
+
+      <!-- Hero Spotlight Banner -->
+      <main class="flex-1 p-4 sm:p-6 space-y-8 max-w-7xl mx-auto w-full">
+        <section id="hero-banner" class="relative rounded-2xl overflow-hidden bg-gradient-to-r from-slate-800 via-slate-800/90 to-yellow-500/20 border border-slate-700 p-6 sm:p-10">
+          <span class="inline-block bg-yellow-400 text-slate-950 text-xs font-extrabold uppercase px-2.5 py-0.5 rounded-full mb-3">Featured</span>
+          <h2 id="hero-title" class="text-2xl sm:text-4xl font-extrabold text-white mb-2">Stellar Horizon</h2>
+          <p id="hero-desc" class="text-slate-300 text-sm sm:text-base max-w-xl mb-5">Stream live channels, blockbuster movies, and exclusive originals in 4K HDR.</p>
+          <div class="flex gap-3">
+            <button class="bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold px-5 py-2.5 rounded-xl text-sm">Watch Now</button>
+            <button class="bg-slate-900/80 hover:bg-slate-700 border border-slate-600 text-white font-semibold px-5 py-2.5 rounded-xl text-sm">+ Watchlist</button>
+          </div>
+        </section>
+
+        <!-- Carousel Row -->
+        <section>
+          <h3 class="text-lg font-bold text-white mb-3">Trending Now</h3>
+          <div class="flex gap-4 overflow-x-auto no-scrollbar snap-x pb-2">
+            <div class="snap-start shrink-0 w-44 sm:w-52 bg-slate-800 border border-slate-700 rounded-xl p-4 hover:border-yellow-400 transition">
+              <div class="h-24 rounded-lg bg-slate-700 mb-3 flex items-center justify-center text-yellow-400 font-bold">4K</div>
+              <p class="font-semibold text-sm text-white">Midnight Drift</p>
+              <p class="text-xs text-slate-400">Action • 2026</p>
+            </div>
+            <div class="snap-start shrink-0 w-44 sm:w-52 bg-slate-800 border border-slate-700 rounded-xl p-4 hover:border-yellow-400 transition">
+              <div class="h-24 rounded-lg bg-slate-700 mb-3 flex items-center justify-center text-yellow-400 font-bold">LIVE</div>
+              <p class="font-semibold text-sm text-white">Playplex Sports 1</p>
+              <p class="text-xs text-slate-400">Live Broadcast</p>
+            </div>
+            <div class="snap-start shrink-0 w-44 sm:w-52 bg-slate-800 border border-slate-700 rounded-xl p-4 hover:border-yellow-400 transition">
+              <div class="h-24 rounded-lg bg-slate-700 mb-3 flex items-center justify-center text-yellow-400 font-bold">HD</div>
+              <p class="font-semibold text-sm text-white">Oceanic</p>
+              <p class="text-xs text-slate-400">Documentary • 2025</p>
+            </div>
+            <div class="snap-start shrink-0 w-44 sm:w-52 bg-slate-800 border border-slate-700 rounded-xl p-4 hover:border-yellow-400 transition">
+              <div class="h-24 rounded-lg bg-slate-700 mb-3 flex items-center justify-center text-yellow-400 font-bold">NEW</div>
+              <p class="font-semibold text-sm text-white">Neon District</p>
+              <p class="text-xs text-slate-400">Sci-Fi Series</p>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Settings & Profile Switcher Modal -->
+    <div id="settings-modal" class="hidden fixed inset-0 z-40 bg-slate-950/80 flex items-center justify-center p-4">
+      <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-6 space-y-5">
+        <div class="flex items-center justify-between">
+          <h3 class="text-lg font-bold text-white">Settings & Profiles</h3>
+          <button id="close-settings-btn" class="text-slate-400 hover:text-white text-xl">×</button>
+        </div>
+
+        <div class="space-y-2">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-400">Switch Profile (PIN Required)</p>
+          <div id="profile-list" class="space-y-2">
+            <button data-profile="Alice Vance" data-pin="1234" class="profile-btn w-full flex items-center justify-between bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl px-4 py-3 text-left">
+              <span class="font-semibold text-white">Alice Vance</span>
+              <span class="text-xs text-yellow-400">PIN Locked</span>
+            </button>
+            <button data-profile="Marcus Chen" data-pin="5678" class="profile-btn w-full flex items-center justify-between bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl px-4 py-3 text-left">
+              <span class="font-semibold text-white">Marcus Chen</span>
+              <span class="text-xs text-yellow-400">PIN Locked</span>
+            </button>
+            <button data-profile="Elena Rostova" data-pin="9012" class="profile-btn w-full flex items-center justify-between bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl px-4 py-3 text-left">
+              <span class="font-semibold text-white">Elena Rostova</span>
+              <span class="text-xs text-yellow-400">PIN Locked</span>
+            </button>
+          </div>
+          <p id="pin-status" class="text-xs text-rose-400 min-h-[16px]"></p>
+        </div>
+
+        <button id="cust-logout-btn" class="w-full bg-slate-800 hover:bg-rose-600/20 border border-slate-700 hover:border-rose-500 text-rose-400 font-semibold py-2.5 rounded-xl transition">
+          Log Out
+        </button>
+      </div>
+    </div>
+
+    <!-- Search Modal -->
+    <div id="search-modal" class="hidden fixed inset-0 z-40 bg-slate-950/80 flex items-start justify-center pt-20 p-4">
+      <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4">
+        <div class="flex items-center gap-3">
+          <input id="search-input" type="text" placeholder="Search channels, movies, shows..."
+            class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-yellow-400" />
+          <button id="close-search-btn" class="text-slate-400 hover:text-white text-xl">×</button>
+        </div>
+        <p class="text-xs text-slate-400">Try searching for: Stellar Horizon, Midnight Drift, Playplex Sports 1</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== ADMIN DASHBOARD (#/admin) ==================== -->
+  <div id="admin-root" style="display: none;" class="min-h-screen bg-slate-950 text-slate-100">
+
+    <!-- 1. First-Time Admin Setup Screen -->
+    <div id="admin-setup-view" class="hidden min-h-screen flex items-center justify-center px-4 py-10">
+      <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-2xl">
+        <div class="flex items-center gap-2.5 mb-4">
+          <div class="w-9 h-9 rounded-xl bg-yellow-400"></div>
+          <div>
+            <h1 class="text-lg font-extrabold text-white leading-tight">First-Time Admin Setup</h1>
+            <p class="text-xs text-slate-400">Create your admin credentials</p>
+          </div>
+        </div>
+
+        <form id="admin-setup-form" class="space-y-4 mt-4">
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Admin Username</label>
+            <input id="setup-username" type="text" required placeholder="admin"
+              class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-yellow-400" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Admin Password</label>
+            <input id="setup-password" type="password" required minlength="4" placeholder="Create password"
+              class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-yellow-400" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Confirm Password</label>
+            <input id="setup-confirm" type="password" required minlength="4" placeholder="Confirm password"
+              class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-yellow-400" />
+          </div>
+          <p id="setup-error" class="text-xs text-rose-400 min-h-[16px]"></p>
+          <button type="submit"
+            class="w-full bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold py-3 rounded-xl transition cursor-pointer">
+            Save Admin Credentials
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- 2. Admin Login Gate -->
+    <div id="admin-login-view" class="hidden min-h-screen flex items-center justify-center px-4 py-10">
+      <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-2xl">
+        <div class="flex items-center gap-2.5 mb-4">
+          <div class="w-9 h-9 rounded-xl bg-yellow-400"></div>
+          <div>
+            <h1 class="text-lg font-extrabold text-white leading-tight">Admin Dashboard Login</h1>
+            <p class="text-xs text-slate-400">Restricted Playplex control panel</p>
+          </div>
+        </div>
+
+        <form id="admin-login-form" class="space-y-4 mt-4">
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Admin Username</label>
+            <input id="admin-user-input" type="text" required placeholder="Username"
+              class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-yellow-400" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Admin Password</label>
+            <div class="relative">
+              <input id="admin-pass-input" type="password" required placeholder="Password"
+                class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 pr-14 text-white focus:outline-none focus:border-yellow-400" />
+              <button type="button" id="admin-pass-toggle"
+                class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 hover:text-yellow-400">
+                Show
+              </button>
+            </div>
+          </div>
+          <p id="admin-login-error" class="text-xs text-rose-400 min-h-[16px]"></p>
+          <button type="submit"
+            class="w-full bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold py-3 rounded-xl transition cursor-pointer">
+            Sign In to Dashboard
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- 3. Authenticated Admin Dashboard -->
+    <div id="admin-dashboard-view" class="hidden min-h-screen flex flex-col">
+      <header class="bg-slate-900 border-b border-slate-800 px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-8 h-8 rounded-lg bg-yellow-400"></div>
+          <div>
+            <h1 class="font-extrabold text-lg text-white leading-none">Playplex Admin</h1>
+            <p class="text-xs text-slate-400 mt-0.5">Real-time control panel</p>
+          </div>
+          <span id="admin-sync-badge" class="ml-2 text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+            Connecting...
+          </span>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button id="admin-reset-creds-btn" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-slate-700 text-slate-300 hover:text-white hover:bg-slate-800">
+            Reset Credentials
+          </button>
+          <button id="admin-logout-btn" class="text-xs font-bold px-3.5 py-1.5 rounded-lg bg-rose-500/20 text-rose-300 border border-rose-500/30 hover:bg-rose-500/30">
+            Log Out
+          </button>
+        </div>
+      </header>
+
+      <main class="max-w-6xl w-full mx-auto p-4 sm:p-6 space-y-6">
+        <!-- Global Maintenance Toggle -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex items-center justify-between gap-4">
+          <div>
+            <h2 class="text-base font-bold text-white">Global Maintenance Mode</h2>
+            <p class="text-xs text-slate-400 mt-0.5">Immediately displays a maintenance screen on the Customer Portal.</p>
+          </div>
+          <button id="maintenance-toggle-btn"
+            class="px-5 py-2.5 rounded-xl font-bold text-sm transition bg-slate-800 border border-slate-700 text-slate-300 hover:border-yellow-400">
+            OFF
+          </button>
+        </section>
+
+        <!-- Customer Profiles Table -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+            <h2 class="text-base font-bold text-white">Customer Accounts</h2>
+            <span class="text-xs text-slate-400">Collection: playplex_profiles</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead class="bg-slate-950/60 text-xs uppercase text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th class="px-5 py-3">Name</th>
+                  <th class="px-5 py-3">Service #</th>
+                  <th class="px-5 py-3">Package</th>
+                  <th class="px-5 py-3">Balance</th>
+                  <th class="px-5 py-3">Status</th>
+                </tr>
+              </thead>
+              <tbody id="admin-profiles-tbody" class="divide-y divide-slate-800">
+                <tr>
+                  <td colspan="5" class="px-5 py-6 text-center text-slate-400 text-xs">Loading customer accounts...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Activity Logs -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5">
+          <h2 class="text-base font-bold text-white mb-3">Activity Logs</h2>
+          <ul id="admin-logs-list" class="space-y-2 text-xs text-slate-300">
+            <li class="text-slate-500">No recent activity yet.</li>
+          </ul>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ==================== APP SCRIPT ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+    import {
+      getFirestore, doc, getDoc, setDoc, deleteDoc, onSnapshot,
+      collection, addDoc, query, orderBy, limit, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCusaJcKnYj8grweUVqkHxD4FzSy37ciE4",
+      authDomain: "playplax-3ea28.firebaseapp.com",
+      projectId: "playplax-3ea28",
+      storageBucket: "playplax-3ea28.firebasestorage.app",
+      messagingSenderId: "669557086590",
+      appId: "1:669557086590:web:5723917d9e2b65c107fb2f",
+      measurementId: "G-20KJG1QJQP"
+    };
+
+    const ADMIN_LOCAL_KEY = "playplex_admin_auth";
+    const ADMIN_SESSION_KEY = "playplex_admin_session";
+
+    async function hashPassword(str) {
+      try {
+        const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+      } catch {
+        return btoa(unescape(encodeURIComponent(str)));
+      }
+    }
+
+    function getLocalAdminAuth() {
+      try {
+        const raw = localStorage.getItem(ADMIN_LOCAL_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function setLocalAdminAuth(obj) {
+      try {
+        if (obj) localStorage.setItem(ADMIN_LOCAL_KEY, JSON.stringify(obj));
+        else localStorage.removeItem(ADMIN_LOCAL_KEY);
+      } catch {}
+    }
+
+    function isAdminRoute() {
+      const h = (window.location.hash || "").toLowerCase();
+      return h.startsWith("#/admin") || h === "#admin";
+    }
+
+    function applyRoute() {
+      const customerRoot = document.getElementById("customer-root");
+      const adminRoot = document.getElementById("admin-root");
+
+      if (isAdminRoute()) {
+        customerRoot.style.display = "none";
+        adminRoot.style.display = "block";
+        renderAdminGate();
+      } else {
+        adminRoot.style.display = "none";
+        customerRoot.style.display = "block";
+      }
+    }
+
+    function renderAdminGate() {
+      const setupView = document.getElementById("admin-setup-view");
+      const loginView = document.getElementById("admin-login-view");
+      const dashView = document.getElementById("admin-dashboard-view");
+
+      setupView.classList.add("hidden");
+      loginView.classList.add("hidden");
+      dashView.classList.add("hidden");
+
+      const creds = getLocalAdminAuth();
+      const loggedIn = sessionStorage.getItem(ADMIN_SESSION_KEY) === "active";
+
+      if (!creds || !creds.username || !creds.passwordHash) {
+        setupView.classList.remove("hidden");
+      } else if (!loggedIn) {
+        loginView.classList.remove("hidden");
+      } else {
+        dashView.classList.remove("hidden");
+      }
+    }
+
+    applyRoute();
+    window.addEventListener("hashchange", applyRoute);
+
+    // --- Customer Portal Events ---
+    const custLoginView = document.getElementById("customer-login-view");
+    const custAppView = document.getElementById("customer-app-view");
+    const custPassInput = document.getElementById("cust-pass-input");
+    const custPassToggle = document.getElementById("cust-pass-toggle");
+
+    custPassToggle.addEventListener("click", () => {
+      const isPwd = custPassInput.type === "password";
+      custPassInput.type = isPwd ? "text" : "password";
+      custPassToggle.textContent = isPwd ? "Hide" : "Show";
+    });
+
+    function enterCustomerPortal() {
+      custLoginView.classList.add("hidden");
+      custAppView.classList.remove("hidden");
+    }
+
+    document.getElementById("customer-login-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      enterCustomerPortal();
+    });
+    document.getElementById("cust-guest-btn").addEventListener("click", enterCustomerPortal);
+    document.getElementById("cust-register-btn").addEventListener("click", enterCustomerPortal);
+    document.getElementById("cust-logout-btn").addEventListener("click", () => {
+      document.getElementById("settings-modal").classList.add("hidden");
+      custAppView.classList.add("hidden");
+      custLoginView.classList.remove("hidden");
+    });
+
+    document.querySelectorAll(".nav-tab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const tab = btn.dataset.tab;
+        document.querySelectorAll(".nav-tab").forEach(b => {
+          const active = b.dataset.tab === tab;
+          b.classList.toggle("bg-yellow-400", active);
+          b.classList.toggle("text-slate-950", active);
+          b.classList.toggle("font-bold", active);
+          b.classList.toggle("text-slate-300", !active);
+        });
+      });
+    });
+
+    document.getElementById("open-settings-btn").addEventListener("click", () => {
+      document.getElementById("settings-modal").classList.remove("hidden");
+    });
+    document.getElementById("close-settings-btn").addEventListener("click", () => {
+      document.getElementById("settings-modal").classList.add("hidden");
+    });
+    document.getElementById("open-search-btn").addEventListener("click", () => {
+      document.getElementById("search-modal").classList.remove("hidden");
+    });
+    document.getElementById("close-search-btn").addEventListener("click", () => {
+      document.getElementById("search-modal").classList.add("hidden");
+    });
+
+    document.querySelectorAll(".profile-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const name = btn.dataset.profile;
+        const pin = btn.dataset.pin;
+        const entered = prompt(`Enter PIN for ${name}:`);
+        const statusEl = document.getElementById("pin-status");
+        if (entered === pin) {
+          document.getElementById("active-profile-badge").textContent = name;
+          statusEl.textContent = "";
+          document.getElementById("settings-modal").classList.add("hidden");
+        } else if (entered !== null) {
+          statusEl.textContent = `Incorrect PIN for ${name}.`;
+        }
+      });
+    });
+
+    // --- Firebase Init & Admin Gate ---
+    let db = null;
+    let maintenanceState = false;
+
+    const syncBadge = document.getElementById("admin-sync-badge");
+    const maintBtn = document.getElementById("maintenance-toggle-btn");
+
+    function setSyncBadge(ok, text) {
+      if (!syncBadge) return;
+      syncBadge.textContent = text;
+      syncBadge.className = ok
+        ? "ml-2 text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+        : "ml-2 text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30";
+    }
+
+    function renderMaintenanceUI(enabled) {
+      maintenanceState = Boolean(enabled);
+      const overlay = document.getElementById("maintenance-overlay");
+      if (overlay) overlay.classList.toggle("hidden", !maintenanceState);
+      if (maintBtn) {
+        maintBtn.textContent = maintenanceState ? "ON" : "OFF";
+        maintBtn.className = maintenanceState
+          ? "px-5 py-2.5 rounded-xl font-bold text-sm transition bg-yellow-400 text-slate-950"
+          : "px-5 py-2.5 rounded-xl font-bold text-sm transition bg-slate-800 border border-slate-700 text-slate-300 hover:border-yellow-400";
+      }
+    }
+
+    async function writeLog(message) {
+      if (!db) return;
+      try {
+        await addDoc(collection(db, "playplex_logs"), {
+          message,
+          createdAt: serverTimestamp()
+        });
+      } catch {}
+    }
+
+    // Admin Setup Form
+    document.getElementById("admin-setup-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById("setup-error");
+      const username = document.getElementById("setup-username").value.trim();
+      const pass = document.getElementById("setup-password").value;
+      const confirm = document.getElementById("setup-confirm").value;
+
+      if (pass !== confirm) {
+        errEl.textContent = "Passwords do not match.";
+        return;
+      }
+      errEl.textContent = "";
+
+      const payload = {
+        username,
+        passwordHash: await hashPassword(pass),
+        updatedAt: new Date().toISOString()
+      };
+      setLocalAdminAuth(payload);
+      sessionStorage.setItem(ADMIN_SESSION_KEY, "active");
+
+      if (db) {
+        try {
+          await setDoc(doc(db, "playplex_settings", "admin_auth"), payload);
+          await writeLog(`Admin setup completed for ${username}`);
+        } catch {}
+      }
+      renderAdminGate();
+    });
+
+    // Admin Login Form
+    const adminPassInput = document.getElementById("admin-pass-input");
+    document.getElementById("admin-pass-toggle").addEventListener("click", () => {
+      const isPwd = adminPassInput.type === "password";
+      adminPassInput.type = isPwd ? "text" : "password";
+      document.getElementById("admin-pass-toggle").textContent = isPwd ? "Hide" : "Show";
+    });
+
+    document.getElementById("admin-login-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById("admin-login-error");
+      const username = document.getElementById("admin-user-input").value.trim();
+      const pass = adminPassInput.value;
+      const creds = getLocalAdminAuth();
+
+      if (!creds) {
+        renderAdminGate();
+        return;
+      }
+
+      const hash = await hashPassword(pass);
+      if (username === creds.username && hash === creds.passwordHash) {
+        errEl.textContent = "";
+        sessionStorage.setItem(ADMIN_SESSION_KEY, "active");
+        await writeLog(`Admin logged in: ${username}`);
+        renderAdminGate();
+      } else {
+        errEl.textContent = "Invalid admin username or password.";
+      }
+    });
+
+    document.getElementById("admin-logout-btn").addEventListener("click", async () => {
+      await writeLog("Admin logged out");
+      sessionStorage.removeItem(ADMIN_SESSION_KEY);
+      renderAdminGate();
+    });
+
+    document.getElementById("admin-reset-creds-btn").addEventListener("click", async () => {
+      if (!confirm("Reset admin credentials and return to First-Time Setup?")) return;
+      setLocalAdminAuth(null);
+      sessionStorage.removeItem(ADMIN_SESSION_KEY);
+      if (db) {
+        try { await deleteDoc(doc(db, "playplex_settings", "admin_auth")); } catch {}
+      }
+      renderAdminGate();
+    });
+
+    maintBtn.addEventListener("click", async () => {
+      const next = !maintenanceState;
+      renderMaintenanceUI(next);
+      if (db) {
+        try {
+          await setDoc(doc(db, "playplex_settings", "global"), { maintenance: next }, { merge: true });
+          await writeLog(`Maintenance mode set to ${next ? "ON" : "OFF"}`);
+        } catch {}
+      }
+    });
+
+    // Connect Firebase in background
+    (async () => {
+      try {
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        db = getFirestore(app);
+        try { await signInAnonymously(auth); } catch {}
+
+        // Sync admin_auth from Firestore if local is empty
+        const authSnap = await getDoc(doc(db, "playplex_settings", "admin_auth"));
+        if (authSnap.exists() && !getLocalAdminAuth()) {
+          setLocalAdminAuth(authSnap.data());
+          if (isAdminRoute()) renderAdminGate();
+        }
+
+        setSyncBadge(true, "Firebase Live");
+
+        onSnapshot(doc(db, "playplex_settings", "global"), (snap) => {
+          if (snap.exists()) renderMaintenanceUI(Boolean(snap.data().maintenance));
+        });
+
+        onSnapshot(collection(db, "playplex_profiles"), (snap) => {
+          const tbody = document.getElementById("admin-profiles-tbody");
+          if (!tbody) return;
+          if (snap.empty) {
+            tbody.innerHTML = `<tr><td colspan="5" class="px-5 py-6 text-center text-slate-400 text-xs">No customer profiles in Firestore yet.</td></tr>`;
+            return;
+          }
+          tbody.innerHTML = snap.docs.map(d => {
+            const p = d.data();
+            return `<tr>
+              <td class="px-5 py-3 font-medium text-white">${p.name || d.id}</td>
+              <td class="px-5 py-3 text-slate-300">${p.serviceNumber || "-"}</td>
+              <td class="px-5 py-3 text-yellow-400">${p.package || "Standard"}</td>
+              <td class="px-5 py-3 text-slate-300">${p.balance ?? "$0.00"}</td>
+              <td class="px-5 py-3"><span class="px-2 py-0.5 rounded-full text-xs bg-emerald-500/20 text-emerald-300">${p.status || "Active"}</span></td>
+            </tr>`;
+          }).join("");
+        });
+
+        onSnapshot(query(collection(db, "playplex_logs"), orderBy("createdAt", "desc"), limit(10)), (snap) => {
+          const list = document.getElementById("admin-logs-list");
+          if (!list || snap.empty) return;
+          list.innerHTML = snap.docs.map(d => {
+            const l = d.data();
+            return `<li class="bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2">${l.message || "Event"}</li>`;
+          }).join("");
+        });
+      } catch {
+        setSyncBadge(false, "Offline / Local Mode");
+      }
+    })();
+  </script>
+</body>
+</html>
