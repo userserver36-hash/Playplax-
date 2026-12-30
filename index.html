@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Playplex</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background-color: #0f172a;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Landscape mode helper for mobile/portrait players */
+    .player-landscape-rotate {
+      transform: rotate(90deg);
+      transform-origin: center center;
+    }
+    #playplex-player-modal:fullscreen,
+    #playplex-player-modal:-webkit-full-screen {
+      width: 100vw;
+      height: 100vh;
+      max-width: none;
+      border-radius: 0;
+      padding: 0;
+      background: #000;
+    }
+    #playplex-player-modal:fullscreen #player-stage,
+    #playplex-player-modal:-webkit-full-screen #player-stage {
+      width: 100%;
+      height: 100%;
+      border-radius: 0;
+    }
+    .player-hud-layer {
+      transition: opacity 300ms ease;
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .player-hud-hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    [data-tv-focusable="true"]:focus-visible {
+      outline: 3px solid #facc15;
+      outline-offset: 2px;
+    }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen antialiased">
+
+  <!-- ==================== CUSTOMER PORTAL (#/) — READ-ONLY ONE-WAY SYNC ==================== -->
+  <div id="customer-root">
+
+    <!-- Maintenance Mode Overlay -->
+    <div id="maintenance-overlay" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-6 text-center">
+      <div class="max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-8 shadow-2xl">
+        <div class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-yellow-400/20 text-yellow-400 flex items-center justify-center text-2xl font-bold">!</div>
+        <h2 class="text-2xl font-bold text-white mb-2">Under Maintenance</h2>
+        <p class="text-slate-400 text-sm">Playplex is currently undergoing scheduled maintenance. Please check back shortly.</p>
+      </div>
+    </div>
+
+    <!-- Customer Login View -->
+    <div id="customer-login-view" class="min-h-screen flex items-center justify-center px-4 py-10">
+      <div class="w-full max-w-sm">
+        <div class="flex flex-col items-center mb-8">
+          <div class="store-logo-box w-14 h-14 rounded-2xl bg-yellow-400 mb-3 shadow-lg shadow-yellow-400/20 overflow-hidden flex items-center justify-center"></div>
+          <h1 class="text-3xl font-extrabold tracking-tight text-white">Playplex</h1>
+          <p class="text-lg font-semibold text-white mt-3">Welcome back</p>
+          <p class="text-sm text-slate-400 text-center mt-1">Sign in with your service number to start watching</p>
+        </div>
+
+        <p id="auth-redirect-notice" class="hidden mb-4 bg-yellow-400/15 border border-yellow-400/40 text-yellow-300 text-xs rounded-xl px-4 py-2.5 text-center"></p>
+
+        <form id="customer-login-form" class="bg-slate-800/80 border border-slate-700 rounded-2xl p-6 space-y-4 shadow-xl">
+          <div>
+            <label class="block text-xs font-semibold tracking-wider text-slate-400 uppercase mb-1.5">Service Number</label>
+            <input id="cust-service-input" type="text" required placeholder="PX-884021"
+              class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-yellow-400" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold tracking-wider text-slate-400 uppercase mb-1.5">Password</label>
+            <div class="relative">
+              <input id="cust-pass-input" type="password" required placeholder="••••••••"
+                class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 pr-16 text-white placeholder-slate-500 focus:outline-none focus:border-yellow-400" />
+              <button type="button" id="cust-pass-toggle"
+                class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 hover:text-yellow-400">
+                Show
+              </button>
+            </div>
+          </div>
+
+          <button type="submit"
+            class="w-full bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold py-3 rounded-xl transition cursor-pointer">
+            Log In
+          </button>
+
+          <p class="text-[11px] text-slate-400 text-center">
+            Need a new service account? Contact your Playplex administrator for dashboard registration.
+          </p>
+
+          <button type="button" id="cust-guest-btn"
+            class="w-full border border-yellow-400/50 hover:bg-yellow-400/10 text-yellow-400 font-semibold py-2.5 rounded-xl transition">
+            Explore as Guest
+          </button>
+
+          <div class="pt-2 border-t border-slate-700/80 text-center">
+            <button type="button" id="toggle-cust-register-btn"
+              class="text-xs font-semibold text-yellow-400 hover:underline cursor-pointer">
+              Create Customer Account (Service ID)
+            </button>
+          </div>
+        </form>
+
+        <!-- Matching Customer Registration Form (Customer Portal) -->
+        <form id="portal-register-customer-form" class="hidden mt-4 bg-slate-800/80 border border-slate-700 rounded-2xl p-6 space-y-3.5 shadow-xl">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-white">Register Customer Account</h2>
+            <button type="button" id="cancel-cust-register-btn" class="text-xs text-slate-400 hover:text-white">Back to Login</button>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-400 mb-1">Customer Name</label>
+            <input id="portal-reg-name" type="text" required placeholder="Alex Rivera"
+              class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-400 mb-1">Service ID (PX-133)</label>
+            <input id="portal-reg-service" type="text" required pattern="^PX-[A-Za-z0-9_-]{2,}$" placeholder="PX-133"
+              class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-400 mb-1">Package</label>
+            <select id="portal-reg-package" required
+              class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-400 mb-1">Password</label>
+            <div class="relative">
+              <input id="portal-reg-password" type="password" required minlength="4" placeholder="Create password"
+                class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 pr-14 text-sm text-white" />
+              <button type="button" id="portal-reg-pass-toggle"
+                class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 hover:text-yellow-400">Show</button>
+            </div>
+          </div>
+          <p id="portal-reg-status" class="text-xs text-emerald-300 min-h-[16px]"></p>
+          <button type="submit"
+            class="w-full bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold py-2.5 rounded-xl text-sm transition cursor-pointer">
+            Create & Sign In
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Customer App View -->
+    <div id="customer-app-view" class="hidden min-h-screen flex flex-col">
+      <header class="sticky top-0 z-30 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-4">
+          <div class="flex items-center gap-2">
+            <div class="store-logo-box w-8 h-8 rounded-lg bg-yellow-400 overflow-hidden flex items-center justify-center"></div>
+            <span class="font-extrabold text-xl tracking-tight text-white">Playplex</span>
+          </div>
+          <nav class="hidden sm:flex items-center gap-2">
+            <button data-tab="Home" class="nav-tab px-4 py-1.5 rounded-full text-sm font-bold bg-yellow-400 text-slate-950">Home</button>
+            <button data-tab="TV" class="nav-tab px-4 py-1.5 rounded-full text-sm font-semibold text-slate-300 hover:text-white">TV</button>
+            <button data-tab="Videoclub" class="nav-tab px-4 py-1.5 rounded-full text-sm font-semibold text-slate-300 hover:text-white">Videoclub</button>
+          </nav>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <button id="open-search-btn" title="Search" class="p-2 rounded-full hover:bg-slate-800 text-slate-300 text-xs font-semibold">Search</button>
+          <span title="Connected" class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"></span>
+          <button id="open-settings-btn" title="Settings" class="p-2 rounded-full hover:bg-slate-800 text-slate-300 text-xs font-semibold">Settings</button>
+          <span id="active-profile-badge" class="hidden sm:inline-block bg-slate-800 border border-slate-700 text-xs font-semibold px-3 py-1.5 rounded-full text-yellow-400">
+            Guest
+          </span>
+        </div>
+      </header>
+
+      <div id="guest-banner" class="hidden bg-yellow-400/10 border-b border-yellow-400/30 px-4 py-2 text-xs text-yellow-300 flex items-center justify-between gap-3">
+        <span>Guest Demo Mode (Display-Only) — Sign in to play streams or activate packages.</span>
+        <button id="guest-signin-cta" class="font-bold underline shrink-0">Sign In</button>
+      </div>
+
+      <main class="flex-1 p-4 sm:p-6 space-y-8 max-w-7xl mx-auto w-full">
+        <section class="relative rounded-2xl overflow-hidden bg-gradient-to-r from-slate-800 via-slate-800/90 to-yellow-500/20 border border-slate-700 p-6 sm:p-10">
+          <span class="inline-block bg-yellow-400 text-slate-950 text-xs font-extrabold uppercase px-2.5 py-0.5 rounded-full mb-3">Featured</span>
+          <h2 class="text-2xl sm:text-4xl font-extrabold text-white mb-2">Stellar Horizon</h2>
+          <p class="text-slate-300 text-sm sm:text-base max-w-xl mb-5">Stream live channels, blockbuster movies, and exclusive originals in 4K HDR.</p>
+          <div class="flex flex-wrap gap-3">
+            <button data-protected="playback" data-kind="movie" data-channel="Stellar Horizon" data-protocol="M3U8" data-url=""
+              class="protected-action bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold px-5 py-2.5 rounded-xl text-sm">Watch Now</button>
+            <button data-protected="checkout"
+              class="protected-action bg-slate-900/80 hover:bg-slate-700 border border-slate-600 text-white font-semibold px-5 py-2.5 rounded-xl text-sm">Upgrade Plan</button>
+          </div>
+          <p id="playback-status" class="mt-3 text-xs text-emerald-300 min-h-[16px]"></p>
+        </section>
+
+        <!-- LIVE TV SECTION -->
+        <section id="section-live-tv">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <h3 class="text-lg font-bold text-white">Live TV Channels</h3>
+            <div class="flex items-center gap-2 text-xs">
+              <label for="customer-package-filter" class="text-slate-400 font-semibold">Package Filter:</label>
+              <select id="customer-package-filter" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-1.5 text-white focus:outline-none focus:border-yellow-400">
+                <option value="all">All Published Packages</option>
+              </select>
+            </div>
+          </div>
+          <div id="customer-channels-row" class="flex gap-4 overflow-x-auto no-scrollbar snap-x pb-2">
+            <div class="snap-start shrink-0 w-44 sm:w-52 bg-slate-800 border border-slate-700 rounded-xl p-4">
+              <div class="h-24 rounded-lg bg-slate-700 mb-3 flex items-center justify-center text-yellow-400 font-bold">LIVE</div>
+              <p class="font-semibold text-sm text-white">Playplex Sports 1</p>
+              <p class="text-xs text-slate-400 mb-3">M3U8</p>
+              <button data-protected="playback" data-kind="live" data-channel="Playplex Sports 1" data-protocol="M3U8" data-url=""
+                class="protected-action w-full bg-slate-900 hover:bg-yellow-400 hover:text-slate-950 text-xs font-bold py-1.5 rounded-lg transition">Play</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- MOVIES / VIDEOCLUB SECTION -->
+        <section id="section-movies">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <h3 class="text-lg font-bold text-white">Movies (Videoclub)</h3>
+            <span class="text-xs text-slate-400">Auto-landscape & full screen on launch</span>
+          </div>
+          <div id="customer-movies-row" class="flex gap-4 overflow-x-auto no-scrollbar snap-x pb-2">
+            <div class="snap-start shrink-0 w-44 sm:w-52 bg-slate-800 border border-slate-700 rounded-xl p-4">
+              <div class="h-24 rounded-lg bg-slate-700 mb-3 flex items-center justify-center text-yellow-400 font-bold">4K</div>
+              <p class="font-semibold text-sm text-white">Stellar Horizon</p>
+              <p class="text-xs text-slate-400 mb-3">Sci-Fi • M3U8</p>
+              <button data-protected="playback" data-kind="movie" data-channel="Stellar Horizon" data-protocol="M3U8" data-url=""
+                class="protected-action w-full bg-slate-900 hover:bg-yellow-400 hover:text-slate-950 text-xs font-bold py-1.5 rounded-lg transition">Play Movie</button>
+            </div>
+            <div class="snap-start shrink-0 w-44 sm:w-52 bg-slate-800 border border-slate-700 rounded-xl p-4">
+              <div class="h-24 rounded-lg bg-slate-700 mb-3 flex items-center justify-center text-yellow-400 font-bold">HDR</div>
+              <p class="font-semibold text-sm text-white">Midnight Odyssey</p>
+              <p class="text-xs text-slate-400 mb-3">Action • M3U8</p>
+              <button data-protected="playback" data-kind="movie" data-channel="Midnight Odyssey" data-protocol="M3U8" data-url=""
+                class="protected-action w-full bg-slate-900 hover:bg-yellow-400 hover:text-slate-950 text-xs font-bold py-1.5 rounded-lg transition">Play Movie</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Customer Live TV & Movie Player Modal (Auto Landscape + Full Screen) -->
+    <div id="playplex-player-modal" class="hidden fixed inset-0 z-50 bg-black/95 flex flex-col items-center justify-center p-3 sm:p-6">
+      <div id="player-stage" class="relative w-full max-w-5xl aspect-video bg-slate-950 border border-slate-800 rounded-2xl overflow-hidden flex items-center justify-center shadow-2xl">
+        <video id="playplex-video" controls autoplay playsinline class="w-full h-full object-contain bg-black"></video>
+
+        <!-- Fallback visual when demo stream has no external URL -->
+        <div id="player-demo-card" class="hidden absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-slate-950 to-yellow-500/15 p-6 text-center pointer-events-none">
+          <span id="player-kind-badge" class="bg-yellow-400 text-slate-950 text-[11px] font-extrabold uppercase px-3 py-0.5 rounded-full mb-2">LIVE TV</span>
+          <h4 id="player-title-label" class="text-xl sm:text-3xl font-extrabold text-white">Playplex Stream</h4>
+          <p id="player-meta-label" class="text-xs sm:text-sm text-slate-300 mt-1">Landscape Mode • Full Screen Ready</p>
+        </div>
+
+        <!-- Top Overlay Controls (Auto-Hide HUD) -->
+        <div id="player-hud-top" class="player-hud-layer absolute top-3 inset-x-3 flex flex-wrap items-start justify-between gap-2 z-20">
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="player-orientation-badge" class="bg-slate-950/85 border border-slate-700 text-yellow-400 text-[11px] font-bold px-3 py-1 rounded-full">
+              Landscape Active
+            </span>
+            <span id="player-bitrate-badge" class="bg-slate-950/85 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold px-3 py-1 rounded-full">
+              ABR: Auto
+            </span>
+            <!-- Speed Monitoring Dashboard -->
+            <div id="player-speed-dashboard" class="hidden sm:flex items-center gap-3 bg-slate-950/85 border border-slate-700/90 text-[11px] px-3 py-1 rounded-full text-slate-200">
+              <span>Adj: <strong id="hud-adj-speed" class="text-yellow-300">5.0 Mbps</strong></span>
+              <span>Allowance: <strong id="hud-allowance-speed" class="text-sky-300">10.0 Mbps</strong></span>
+              <span>Total: <strong id="hud-total-speed" class="text-emerald-300">0.0 Mbps</strong></span>
+              <span id="hud-status-indicator" class="text-emerald-400 font-bold">LIVE</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="player-menu-btn" data-tv-focusable="true" class="bg-slate-900/90 hover:bg-slate-800 text-white text-xs font-bold px-3 py-1.5 rounded-lg border border-slate-700 cursor-pointer">
+              Menu
+            </button>
+            <button type="button" id="player-fullscreen-btn" data-tv-focusable="true" class="bg-yellow-400 hover:bg-yellow-300 text-slate-950 text-xs font-extrabold px-3.5 py-1.5 rounded-lg cursor-pointer">
+              Full Screen
+            </button>
+            <button type="button" id="player-close-btn" data-tv-focusable="true" class="bg-slate-900/90 hover:bg-rose-600 text-white text-xs font-bold px-3.5 py-1.5 rounded-lg border border-slate-700 cursor-pointer">
+              Close (Exit Full Screen)
+            </button>
+          </div>
+        </div>
+
+        <!-- Center Play/Pause Button (Auto-Hide HUD) -->
+        <div id="player-hud-center" class="player-hud-layer absolute inset-0 flex items-center justify-center z-10 pointer-events-none">
+          <button type="button" id="player-center-play-btn" data-tv-focusable="true"
+            class="pointer-events-auto w-16 h-16 rounded-full bg-slate-950/80 hover:bg-yellow-400 text-yellow-400 hover:text-slate-950 border border-yellow-400/50 font-extrabold text-sm flex items-center justify-center shadow-xl cursor-pointer">
+            Pause
+          </button>
+        </div>
+
+        <!-- Bottom Overlay Controls (Timestamp, Volume/Mute, Menu) -->
+        <div id="player-hud-bottom" class="player-hud-layer absolute bottom-3 inset-x-3 flex items-center justify-between gap-3 bg-slate-950/85 border border-slate-800 rounded-xl px-4 py-2 z-20">
+          <div class="flex items-center gap-3 text-xs text-slate-200">
+            <button type="button" id="player-bottom-play-btn" data-tv-focusable="true" class="font-bold text-yellow-400 hover:underline cursor-pointer">Pause</button>
+            <span id="player-timestamp" class="font-mono text-slate-300">00:00 / LIVE</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <button type="button" id="player-mute-btn" data-tv-focusable="true" class="text-xs font-bold text-white hover:text-yellow-400 cursor-pointer">Mute</button>
+            <input id="player-volume-slider" type="range" min="0" max="1" step="0.05" value="1" class="w-20 accent-yellow-400 cursor-pointer" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="hidden fixed inset-0 z-40 bg-slate-950/80 flex items-center justify-center p-4 overflow-y-auto">
+      <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl p-6 space-y-5 my-8">
+        <div class="flex items-center justify-between">
+          <h3 class="text-lg font-bold text-white">Settings</h3>
+          <button id="close-settings-btn" data-tv-focusable="true" class="text-slate-400 hover:text-white text-xl">×</button>
+        </div>
+
+        <!-- Subscription Summary -->
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div>
+            <p class="text-slate-400 uppercase font-semibold">Service ID</p>
+            <p id="settings-service-id" class="text-white font-bold mt-0.5">—</p>
+          </div>
+          <div>
+            <p class="text-slate-400 uppercase font-semibold">Package</p>
+            <p id="settings-package-name" class="text-yellow-400 font-bold mt-0.5">—</p>
+          </div>
+          <div>
+            <p class="text-slate-400 uppercase font-semibold">Expiry Date</p>
+            <p id="settings-expiry-date" class="text-emerald-300 font-bold mt-0.5">2027-12-30</p>
+          </div>
+        </div>
+
+        <!-- Package Filter -->
+        <div>
+          <label for="settings-package-filter" class="block text-xs font-semibold text-slate-400 uppercase mb-1.5">Package Filter</label>
+          <select id="settings-package-filter" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"></select>
+        </div>
+
+        <!-- Profiles & Kids Permissions + PIN Protection -->
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-yellow-400">Profiles & Kids Permissions</h4>
+            <span id="settings-active-profile-label" class="text-xs text-slate-300">Default</span>
+          </div>
+          <div id="settings-profiles-list" class="space-y-2"></div>
+          <form id="settings-add-profile-form" class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-800">
+            <input id="new-profile-name" type="text" required placeholder="Profile name" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white" />
+            <label class="inline-flex items-center gap-1.5 text-xs text-slate-300 px-1">
+              <input id="new-profile-kids" type="checkbox" class="accent-yellow-400" /> Kids Mode
+            </label>
+            <button type="submit" class="bg-yellow-400 text-slate-950 font-bold rounded-lg px-3 py-1.5 text-xs cursor-pointer">Add Profile</button>
+          </form>
+          <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800">
+            <input id="settings-pin-input" type="password" maxlength="6" placeholder="4-6 digit PIN" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white w-36" />
+            <button type="button" id="settings-save-pin-btn" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-semibold rounded-lg px-3 py-1.5 text-xs cursor-pointer">Save PIN</button>
+            <span id="settings-pin-status" class="text-xs text-emerald-300"></span>
+          </div>
+        </div>
+
+        <!-- Password Reset -->
+        <form id="settings-password-reset-form" class="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-2.5">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-300">Reset Account Password</h4>
+          <div class="flex gap-2">
+            <input id="settings-new-password" type="password" required minlength="4" placeholder="New password" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white" />
+            <button type="submit" class="bg-yellow-400 text-slate-950 font-bold rounded-lg px-3.5 py-1.5 text-xs cursor-pointer">Update</button>
+          </div>
+          <p id="settings-pwd-status" class="text-xs text-emerald-300 min-h-[14px]"></p>
+        </form>
+
+        <!-- Android TV Auto-Launch Direct Play Live TV -->
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 flex items-center justify-between gap-3">
+          <div>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-yellow-400">Android TV Auto-Launch</h4>
+            <p class="text-xs text-slate-400 mt-0.5">Directly play the first Live TV channel on sign-in</p>
+          </div>
+          <button type="button" id="tv-auto-launch-toggle" data-tv-focusable="true"
+            class="px-4 py-1.5 rounded-xl text-xs font-bold bg-slate-800 border border-slate-700 text-slate-300 cursor-pointer">
+            OFF
+          </button>
+        </div>
+
+        <button id="cust-logout-btn" class="w-full bg-slate-800 hover:bg-rose-600/20 border border-slate-700 hover:border-rose-500 text-rose-400 font-semibold py-2.5 rounded-xl transition">
+          Log Out
+        </button>
+      </div>
+    </div>
+
+    <!-- Search Modal -->
+    <div id="search-modal" class="hidden fixed inset-0 z-40 bg-slate-950/80 flex items-start justify-center pt-20 p-4">
+      <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl p-5 space-y-4">
+        <div class="flex items-center gap-3">
+          <input id="search-input" type="text" placeholder="Search channels, movies, shows..."
+            class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-white focus:outline-none focus:border-yellow-400" />
+          <button id="close-search-btn" class="text-slate-400 hover:text-white text-xl">×</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== ADMIN DASHBOARD (#/admin) — SINGLE SOURCE OF TRUTH ==================== -->
+  <div id="admin-root" style="display: none;" class="min-h-screen bg-slate-950 text-slate-100">
+    <!-- ... existing admin views unchanged ... -->
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+    import {
+      getFirestore, doc, setDoc, deleteDoc, onSnapshot,
+      collection, addDoc, getDocs, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+    const TV_AUTO_LAUNCH_KEY = "playplex_tv_auto_launch";
+
+    function isAndroidTvDevice() {
+      const ua = navigator.userAgent || "";
+      return /Android TV|BRAVIA|AFT|Shield|MiTV|Chromecast|GoogleTV|SmartTV|TV Box|Leanback/i.test(ua);
+    }
+
+    function getTvAutoLaunchEnabled() {
+      try { return localStorage.getItem(TV_AUTO_LAUNCH_KEY) === "on"; } catch { return false; }
+    }
+
+    function renderTvAutoLaunchToggle() {
+      const btn = document.getElementById("tv-auto-launch-toggle");
+      if (!btn) return;
+      const enabled = getTvAutoLaunchEnabled();
+      btn.textContent = enabled ? "ON" : "OFF";
+      btn.classList.toggle("bg-emerald-500/20", enabled);
+      btn.classList.toggle("border-emerald-500/40", enabled);
+      btn.classList.toggle("text-emerald-300", enabled);
+      btn.classList.toggle("bg-slate-800", !enabled);
+      btn.classList.toggle("border-slate-700", !enabled);
+      btn.classList.toggle("text-slate-300", !enabled);
+    }
+
+    document.getElementById("tv-auto-launch-toggle")?.addEventListener("click", async () => {
+      const next = !getTvAutoLaunchEnabled();
+      try { localStorage.setItem(TV_AUTO_LAUNCH_KEY, next ? "on" : "off"); } catch {}
+      renderTvAutoLaunchToggle();
+      if (typeof db !== "undefined" && db) {
+        try {
+          await setDoc(doc(db, "playplex_settings", "tv_playback"), { autoLaunchLiveTv: next }, { merge: true });
+        } catch {}
+      }
+    });
+
+    function maybeAutoLaunchLiveTv() {
+      if (!isAndroidTvDevice() || !getTvAutoLaunchEnabled() || !isCustomerSignedIn || isGuestDemo) return;
+      const liveChannel = channelsCache.find(c => {
+        const pkgs = Array.isArray(c.packageIds) ? c.packageIds : [];
+        const isPublished = c.published === true || pkgs.length > 0;
+        if (!isPublished) return false;
+        return customerPackageFilter === "all" || pkgs.includes(customerPackageFilter);
+      });
+      if (liveChannel) {
+        openMediaPlayer({
+          title: liveChannel.name,
+          protocol: liveChannel.protocol || "M3U8",
+          url: liveChannel.url || "",
+          kind: "live"
+        });
+      }
+    }
+
+    renderTvAutoLaunchToggle();
+  </script>
+</body>
+</html>
