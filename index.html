@@ -1,0 +1,1135 @@
+<!DOCTYPE html>
+<html lang="en" data-platform="auto">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Playplex — v55</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --px-bg: #141414;
+      --px-surface: #1f1f1f;
+      --px-control: #2a2a2a;
+      --px-text: #ffffff;
+      --px-text-muted: #b3b3b3;
+      --px-accent: #E50914;
+      --px-accent-hover: #f6121d;
+      --px-border: #333333;
+    }
+
+    html, body {
+      background-color: var(--px-bg) !important;
+      color: var(--px-text) !important;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0;
+      color-scheme: dark;
+    }
+
+    /* Zero white/yellow autofill flashes */
+    input:-webkit-autofill,
+    input:-webkit-autofill:hover,
+    input:-webkit-autofill:focus,
+    input:-webkit-autofill:active,
+    select:-webkit-autofill,
+    textarea:-webkit-autofill {
+      -webkit-box-shadow: 0 0 0 1000px #2a2a2a inset !important;
+      -webkit-text-fill-color: #ffffff !important;
+      caret-color: #ffffff !important;
+      border-color: #404040 !important;
+      transition: background-color 9999s ease-in-out 0s;
+    }
+
+    /* Dark checkbox (no white browser defaults) */
+    input[type="checkbox"].px-check {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 1rem;
+      height: 1rem;
+      border-radius: 0.25rem;
+      border: 1.5px solid #525252;
+      background-color: #2a2a2a;
+      display: inline-grid;
+      place-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    input[type="checkbox"].px-check:checked {
+      background-color: #E50914;
+      border-color: #E50914;
+    }
+    input[type="checkbox"].px-check:checked::before {
+      content: "";
+      width: 0.55rem;
+      height: 0.55rem;
+      background-color: #ffffff;
+      clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+    }
+
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Android TV overscan safe-area spacing */
+    .tv-safe-area {
+      padding-left: clamp(1rem, 3.5vw, 3rem);
+      padding-right: clamp(1rem, 3.5vw, 3rem);
+    }
+
+    /* Landscape mode helper for mobile/portrait players */
+    .player-landscape-rotate {
+      transform: rotate(90deg);
+      transform-origin: center center;
+    }
+    #playplex-player-modal:fullscreen,
+    #playplex-player-modal:-webkit-full-screen {
+      width: 100vw;
+      height: 100vh;
+      max-width: none;
+      border-radius: 0;
+      padding: 0;
+      background: #141414;
+    }
+    #playplex-player-modal:fullscreen #player-stage,
+    #playplex-player-modal:-webkit-full-screen #player-stage {
+      width: 100%;
+      height: 100%;
+      border-radius: 0;
+    }
+    .player-hud-layer {
+      transition: opacity 220ms ease;
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .player-hud-hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Strictly #E50914 D-pad focus ring */
+    [data-tv-focusable="true"]:focus,
+    [data-tv-focusable="true"]:focus-visible {
+      outline: 3px solid #E50914 !important;
+      outline-offset: 2px;
+      background-color: #2a2a2a;
+    }
+  </style>
+</head>
+<body class="bg-[#141414] text-white min-h-screen antialiased selection:bg-[#E50914] selection:text-white">
+
+  <!-- ==================== CUSTOMER PORTAL (#/) — READ-ONLY ONE-WAY SYNC ==================== -->
+  <div id="customer-root">
+
+    <!-- Maintenance Mode Overlay -->
+    <div id="maintenance-overlay" class="hidden fixed inset-0 z-50 bg-[#141414]/95 flex items-center justify-center p-6 text-center">
+      <div class="max-w-md bg-[#1f1f1f] border border-[#333333] rounded-2xl p-8 shadow-2xl">
+        <div class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-[#E50914]/20 border border-[#E50914]/50 text-[#E50914] flex items-center justify-center text-2xl font-bold">!</div>
+        <h2 class="text-2xl font-bold text-white mb-2">Under Maintenance</h2>
+        <p class="text-[#b3b3b3] text-sm">Playplex is currently undergoing scheduled maintenance. Please check back shortly.</p>
+      </div>
+    </div>
+
+    <!-- Customer Login View -->
+    <div id="customer-login-view" class="min-h-screen flex items-center justify-center tv-safe-area py-10 bg-[#141414]">
+      <div class="w-full max-w-sm">
+        <div class="flex flex-col items-center mb-8">
+          <div class="store-logo-box w-14 h-14 rounded-2xl bg-[#E50914] mb-3 shadow-lg shadow-[#E50914]/25 overflow-hidden flex items-center justify-center"></div>
+          <h1 class="text-3xl font-extrabold tracking-tight text-white">Playplex</h1>
+          <p class="text-lg font-semibold text-white mt-3">Welcome back</p>
+          <p class="text-sm text-[#b3b3b3] text-center mt-1">Sign in with your service number to start watching</p>
+        </div>
+
+        <p id="auth-redirect-notice" class="hidden mb-4 bg-[#1f1f1f] border border-[#E50914]/50 text-white text-xs rounded-xl px-4 py-2.5 text-center"></p>
+
+        <form id="customer-login-form" class="bg-[#1f1f1f] border border-[#333333] rounded-2xl p-6 space-y-4 shadow-xl">
+          <div>
+            <label class="block text-xs font-semibold tracking-wider text-[#b3b3b3] uppercase mb-1.5">Service Number</label>
+            <input id="cust-service-input" type="text" required placeholder="PX-884021" data-tv-focusable="true"
+              class="w-full h-11 bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-4 text-white placeholder-[#808080] focus:outline-none focus:border-[#E50914]" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold tracking-wider text-[#b3b3b3] uppercase mb-1.5">Password</label>
+            <div class="relative">
+              <input id="cust-pass-input" type="password" required placeholder="••••••••" data-tv-focusable="true"
+                class="w-full h-11 bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-4 pr-12 text-white placeholder-[#808080] focus:outline-none focus:border-[#E50914]" />
+              <button type="button" id="cust-pass-toggle" data-tv-focusable="true" aria-label="Toggle password visibility"
+                class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-[#b3b3b3] hover:text-white focus:text-white cursor-pointer">
+                <svg id="cust-pass-eye" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" data-tv-focusable="true"
+            class="w-full h-11 bg-[#E50914] hover:bg-[#f6121d] text-white font-bold rounded-xl transition cursor-pointer">
+            Log In
+          </button>
+
+          <p class="text-[11px] text-[#b3b3b3] text-center">
+            Need a new service account? Contact your Playplex administrator for dashboard registration.
+          </p>
+
+          <button type="button" id="cust-guest-btn" data-tv-focusable="true"
+            class="w-full h-11 border border-[#444444] hover:border-[#E50914] hover:bg-[#2a2a2a] text-white font-semibold rounded-xl transition cursor-pointer">
+            Explore as Guest
+          </button>
+
+          <div class="pt-2 border-t border-[#333333] text-center">
+            <button type="button" id="toggle-cust-register-btn" data-tv-focusable="true"
+              class="text-xs font-semibold text-[#E50914] hover:underline cursor-pointer">
+              Create Customer Account (Service ID)
+            </button>
+          </div>
+        </form>
+
+        <!-- Matching Customer Registration Form (Customer Portal) -->
+        <form id="portal-register-customer-form" class="hidden mt-4 bg-[#1f1f1f] border border-[#333333] rounded-2xl p-6 space-y-3.5 shadow-xl">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-white">Register Customer Account</h2>
+            <button type="button" id="cancel-cust-register-btn" data-tv-focusable="true" class="text-xs text-[#b3b3b3] hover:text-white">Back to Login</button>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-[#b3b3b3] mb-1">Customer Name</label>
+            <input id="portal-reg-name" type="text" required placeholder="Alex Rivera" data-tv-focusable="true"
+              class="w-full h-10 bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-3.5 text-sm text-white focus:outline-none focus:border-[#E50914]" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-[#b3b3b3] mb-1">Service ID (PX-133)</label>
+            <input id="portal-reg-service" type="text" required pattern="^PX-[A-Za-z0-9_-]{2,}$" placeholder="PX-133" data-tv-focusable="true"
+              class="w-full h-10 bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-3.5 text-sm text-white focus:outline-none focus:border-[#E50914]" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-[#b3b3b3] mb-1">Package</label>
+            <select id="portal-reg-package" required data-tv-focusable="true"
+              class="w-full h-10 bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-3.5 text-sm text-white focus:outline-none focus:border-[#E50914]"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-[#b3b3b3] mb-1">Password</label>
+            <div class="relative">
+              <input id="portal-reg-password" type="password" required minlength="4" placeholder="Create password" data-tv-focusable="true"
+                class="w-full h-10 bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-3.5 pr-14 text-sm text-white focus:outline-none focus:border-[#E50914]" />
+              <button type="button" id="portal-reg-pass-toggle" data-tv-focusable="true"
+                class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#b3b3b3] hover:text-white">Show</button>
+            </div>
+          </div>
+          <p id="portal-reg-status" class="text-xs text-[#b3b3b3] min-h-[16px]"></p>
+          <button type="submit" data-tv-focusable="true"
+            class="w-full h-10 bg-[#E50914] hover:bg-[#f6121d] text-white font-bold rounded-xl text-sm transition cursor-pointer">
+            Create & Sign In
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Customer App View -->
+    <div id="customer-app-view" class="hidden min-h-screen flex flex-col bg-[#141414]">
+      <header class="sticky top-0 z-30 bg-[#141414]/95 backdrop-blur border-b border-[#2a2a2a] tv-safe-area py-3 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-4">
+          <div class="flex items-center gap-2">
+            <div class="store-logo-box w-8 h-8 rounded-lg bg-[#E50914] overflow-hidden flex items-center justify-center"></div>
+            <span class="font-extrabold text-xl tracking-tight text-white">Playplex</span>
+          </div>
+          <nav class="flex items-center gap-2 overflow-x-auto no-scrollbar">
+            <button data-tab="Home" data-tv-focusable="true" class="nav-tab px-4 py-1.5 rounded-full text-sm font-bold bg-[#E50914] text-white shrink-0">Home</button>
+            <button data-tab="TV" data-tv-focusable="true" class="nav-tab px-4 py-1.5 rounded-full text-sm font-semibold text-[#b3b3b3] hover:text-white shrink-0">TV</button>
+            <button data-tab="Movies" data-tv-focusable="true" class="nav-tab px-4 py-1.5 rounded-full text-sm font-semibold text-[#b3b3b3] hover:text-white shrink-0">Movies</button>
+            <button data-tab="Videoclub" data-tv-focusable="true" class="nav-tab px-4 py-1.5 rounded-full text-sm font-semibold text-[#b3b3b3] hover:text-white shrink-0">Videoclub</button>
+          </nav>
+        </div>
+
+        <div class="flex items-center gap-2.5 shrink-0">
+          <button id="open-search-btn" data-tv-focusable="true" title="Search" class="px-3 py-1.5 rounded-full bg-[#1f1f1f] border border-[#333333] hover:border-[#E50914] text-[#b3b3b3] hover:text-white text-xs font-semibold cursor-pointer">Search</button>
+          <span title="Connected" class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>
+          <button id="open-settings-btn" data-tv-focusable="true" title="Settings" class="px-3 py-1.5 rounded-full bg-[#1f1f1f] border border-[#333333] hover:border-[#E50914] text-[#b3b3b3] hover:text-white text-xs font-semibold cursor-pointer">Settings</button>
+          <span id="active-profile-badge" class="hidden sm:inline-block bg-[#1f1f1f] border border-[#333333] text-xs font-semibold px-3 py-1.5 rounded-full text-white">
+            Guest
+          </span>
+        </div>
+      </header>
+
+      <div id="guest-banner" class="hidden bg-[#1f1f1f] border-b border-[#E50914]/40 tv-safe-area py-2 text-xs text-[#e5e5e5] flex items-center justify-between gap-3">
+        <span>Guest Demo Mode (Display-Only) — Sign in to play streams or activate packages.</span>
+        <button id="guest-signin-cta" data-tv-focusable="true" class="font-bold text-[#E50914] underline shrink-0">Sign In</button>
+      </div>
+
+      <!-- Dark-themed Subscription & Expiration Banner -->
+      <div id="subscription-expiry-banner" class="tv-safe-area pt-4 max-w-7xl mx-auto w-full">
+        <div class="bg-[#1f1f1f] border border-[#333333] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div class="flex items-center gap-2.5">
+            <span class="w-2 h-2 rounded-full bg-[#E50914]"></span>
+            <span class="text-[#b3b3b3]">Subscription Status:</span>
+            <strong id="banner-package-label" class="text-white">Active Plan</strong>
+          </div>
+          <div class="text-[#b3b3b3]">
+            Expires: <strong id="banner-expiry-date" class="text-white">2027-12-30</strong>
+          </div>
+        </div>
+      </div>
+
+      <main class="flex-1 tv-safe-area py-6 space-y-8 max-w-7xl mx-auto w-full">
+        <!-- Hero Section -->
+        <section id="section-hero" class="relative rounded-2xl overflow-hidden bg-[#1f1f1f] border border-[#333333] p-6 sm:p-10">
+          <span class="inline-block bg-[#E50914] text-white text-xs font-extrabold uppercase px-2.5 py-0.5 rounded-full mb-3">Featured</span>
+          <h2 class="text-2xl sm:text-4xl font-extrabold text-white mb-2">Stellar Horizon</h2>
+          <p class="text-[#b3b3b3] text-sm sm:text-base max-w-xl mb-5">Stream live channels, blockbuster movies, and exclusive originals in 4K HDR.</p>
+          <div class="flex flex-wrap gap-3">
+            <button data-protected="playback" data-kind="movie" data-channel="Stellar Horizon" data-protocol="M3U8" data-url="" data-tv-focusable="true"
+              class="protected-action h-11 bg-[#E50914] hover:bg-[#f6121d] text-white font-bold px-6 rounded-xl text-sm cursor-pointer">Watch Now</button>
+            <button data-protected="checkout" data-tv-focusable="true"
+              class="protected-action h-11 bg-[#2a2a2a] hover:bg-[#333333] border border-[#444444] text-white font-semibold px-5 rounded-xl text-sm cursor-pointer">Upgrade Plan</button>
+          </div>
+          <p id="playback-status" class="mt-3 text-xs text-[#b3b3b3] min-h-[16px]"></p>
+        </section>
+
+        <!-- Package Filter Chips (aligned with mobile layout) -->
+        <section class="space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <span class="text-xs font-bold uppercase tracking-wider text-[#b3b3b3]">Package Filter</span>
+            <select id="customer-package-filter" data-tv-focusable="true"
+              class="bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-[#E50914]">
+              <option value="all">All Published Packages</option>
+            </select>
+          </div>
+          <div id="customer-package-chips" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+        </section>
+
+        <!-- LIVE TV SECTION -->
+        <section id="section-live-tv">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-3.5">
+            <h3 class="text-lg font-bold text-white">Live TV Channels</h3>
+            <span class="text-xs text-[#b3b3b3]">D-Pad & Touch Ready</span>
+          </div>
+          <div id="customer-channels-row" class="flex gap-4 overflow-x-auto no-scrollbar snap-x pb-2">
+            <div class="snap-start shrink-0 w-44 sm:w-52 bg-[#1f1f1f] border border-[#333333] rounded-xl p-4">
+              <div class="h-24 rounded-lg bg-[#2a2a2a] mb-3 flex items-center justify-center text-white font-bold">LIVE</div>
+              <p class="font-semibold text-sm text-white">Playplex Sports 1</p>
+              <p class="text-xs text-[#b3b3b3] mb-3">M3U8</p>
+              <button data-protected="playback" data-kind="live" data-channel="Playplex Sports 1" data-protocol="M3U8" data-url="" data-tv-focusable="true"
+                class="protected-action w-full bg-[#2a2a2a] hover:bg-[#E50914] text-white text-xs font-bold py-2 rounded-lg transition cursor-pointer">Play</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- MOVIES / VIDEOCLUB SECTION -->
+        <section id="section-movies" class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 class="text-lg font-bold text-white">Movies</h3>
+              <p class="text-xs text-[#b3b3b3]">Auto-landscape & full screen on launch</p>
+            </div>
+            <div class="flex items-center gap-2 overflow-x-auto no-scrollbar">
+              <button type="button" data-movie-genre="all" data-tv-focusable="true" class="movie-genre-chip px-3 py-1 rounded-full text-xs font-bold bg-[#E50914] text-white">All</button>
+              <button type="button" data-movie-genre="Sci-Fi" data-tv-focusable="true" class="movie-genre-chip px-3 py-1 rounded-full text-xs font-semibold bg-[#1f1f1f] border border-[#333333] text-[#b3b3b3]">Sci-Fi</button>
+              <button type="button" data-movie-genre="Action" data-tv-focusable="true" class="movie-genre-chip px-3 py-1 rounded-full text-xs font-semibold bg-[#1f1f1f] border border-[#333333] text-[#b3b3b3]">Action</button>
+            </div>
+          </div>
+          <div id="customer-movies-row" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+            <div data-genre="Sci-Fi" class="movie-card bg-[#1f1f1f] border border-[#333333] rounded-xl p-3.5 flex flex-col justify-between">
+              <div>
+                <div class="aspect-[16/10] rounded-lg bg-[#2a2a2a] mb-3 flex items-center justify-center text-white font-extrabold text-sm border border-[#383838]">4K</div>
+                <p class="font-semibold text-sm text-white truncate">Stellar Horizon</p>
+                <p class="text-xs text-[#b3b3b3] mb-3">Sci-Fi • M3U8</p>
+              </div>
+              <button data-protected="playback" data-kind="movie" data-channel="Stellar Horizon" data-protocol="M3U8" data-url="" data-tv-focusable="true"
+                class="protected-action w-full bg-[#2a2a2a] hover:bg-[#E50914] text-white text-xs font-bold py-2 rounded-lg transition cursor-pointer">Play Movie</button>
+            </div>
+            <div data-genre="Action" class="movie-card bg-[#1f1f1f] border border-[#333333] rounded-xl p-3.5 flex flex-col justify-between">
+              <div>
+                <div class="aspect-[16/10] rounded-lg bg-[#2a2a2a] mb-3 flex items-center justify-center text-white font-extrabold text-sm border border-[#383838]">HDR</div>
+                <p class="font-semibold text-sm text-white truncate">Midnight Odyssey</p>
+                <p class="text-xs text-[#b3b3b3] mb-3">Action • M3U8</p>
+              </div>
+              <button data-protected="playback" data-kind="movie" data-channel="Midnight Odyssey" data-protocol="M3U8" data-url="" data-tv-focusable="true"
+                class="protected-action w-full bg-[#2a2a2a] hover:bg-[#E50914] text-white text-xs font-bold py-2 rounded-lg transition cursor-pointer">Play Movie</button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Customer Live TV & Movie Player Modal (Auto Landscape + Full Screen) -->
+    <div id="playplex-player-modal" class="hidden fixed inset-0 z-50 bg-[#141414]/95 flex flex-col items-center justify-center p-3 sm:p-6">
+      <div id="player-stage" class="relative w-full max-w-5xl aspect-video bg-[#141414] border border-[#333333] rounded-2xl overflow-hidden flex items-center justify-center shadow-2xl">
+        <video id="playplex-video" controls autoplay playsinline class="w-full h-full object-contain bg-[#141414]"></video>
+
+        <!-- Fallback visual when demo stream has no external URL -->
+        <div id="player-demo-card" class="hidden absolute inset-0 flex flex-col items-center justify-center bg-[#1f1f1f] p-6 text-center pointer-events-none">
+          <span id="player-kind-badge" class="bg-[#E50914] text-white text-[11px] font-extrabold uppercase px-3 py-0.5 rounded-full mb-2">LIVE TV</span>
+          <h4 id="player-title-label" class="text-xl sm:text-3xl font-extrabold text-white">Playplex Stream</h4>
+          <p id="player-meta-label" class="text-xs sm:text-sm text-[#b3b3b3] mt-1">Landscape Mode • Full Screen Ready</p>
+        </div>
+
+        <!-- Top Overlay Controls (Auto-Hide HUD) -->
+        <div id="player-hud-top" class="player-hud-layer absolute top-3 inset-x-3 flex flex-wrap items-start justify-between gap-2 z-20">
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="player-orientation-badge" class="bg-[#1f1f1f]/90 border border-[#333333] text-white text-[11px] font-bold px-3 py-1 rounded-full">
+              Landscape Active
+            </span>
+            <span id="player-bitrate-badge" class="bg-[#1f1f1f]/90 border border-[#333333] text-[#b3b3b3] text-[11px] font-bold px-3 py-1 rounded-full">
+              ABR: Auto
+            </span>
+            <!-- Speed Monitoring Dashboard -->
+            <div id="player-speed-dashboard" class="hidden sm:flex items-center gap-3 bg-[#1f1f1f]/90 border border-[#333333] text-[11px] px-3 py-1 rounded-full text-[#e5e5e5]">
+              <span>Adj: <strong id="hud-adj-speed" class="text-white">5.0 Mbps</strong></span>
+              <span>Allowance: <strong id="hud-allowance-speed" class="text-white">10.0 Mbps</strong></span>
+              <span>Total: <strong id="hud-total-speed" class="text-white">0.0 Mbps</strong></span>
+              <span id="hud-status-indicator" class="text-[#E50914] font-bold">LIVE</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="player-menu-btn" data-tv-focusable="true" class="bg-[#2a2a2a] hover:bg-[#333333] text-white text-xs font-bold px-3 py-1.5 rounded-lg border border-[#444444] cursor-pointer">
+              Menu
+            </button>
+            <button type="button" id="player-fullscreen-btn" data-tv-focusable="true" class="bg-[#E50914] hover:bg-[#f6121d] text-white text-xs font-extrabold px-3.5 py-1.5 rounded-lg cursor-pointer">
+              Full Screen
+            </button>
+            <button type="button" id="player-close-btn" data-tv-focusable="true" class="bg-[#2a2a2a] hover:bg-[#E50914] text-white text-xs font-bold px-3.5 py-1.5 rounded-lg border border-[#444444] cursor-pointer">
+              Close (Exit Full Screen)
+            </button>
+          </div>
+        </div>
+
+        <!-- Center Play/Pause Button (Auto-Hide HUD) -->
+        <div id="player-hud-center" class="player-hud-layer absolute inset-0 flex items-center justify-center z-10 pointer-events-none">
+          <button type="button" id="player-center-play-btn" data-tv-focusable="true"
+            class="pointer-events-auto w-16 h-16 rounded-full bg-[#1f1f1f]/90 hover:bg-[#E50914] text-white border border-[#E50914] font-extrabold text-sm flex items-center justify-center shadow-xl cursor-pointer">
+            Pause
+          </button>
+        </div>
+
+        <!-- Bottom Overlay Controls (Timestamp, Volume/Mute, Menu) -->
+        <div id="player-hud-bottom" class="player-hud-layer absolute bottom-3 inset-x-3 flex items-center justify-between gap-3 bg-[#1f1f1f]/90 border border-[#333333] rounded-xl px-4 py-2 z-20">
+          <div class="flex items-center gap-3 text-xs text-[#e5e5e5]">
+            <button type="button" id="player-bottom-play-btn" data-tv-focusable="true" class="font-bold text-[#E50914] hover:underline cursor-pointer">Pause</button>
+            <span id="player-timestamp" class="font-mono text-[#b3b3b3]">00:00 / LIVE</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <button type="button" id="player-mute-btn" data-tv-focusable="true" class="text-xs font-bold text-white hover:text-[#E50914] cursor-pointer">Mute</button>
+            <input id="player-volume-slider" data-tv-focusable="true" type="range" min="0" max="1" step="0.05" value="1" class="w-20 accent-[#E50914] cursor-pointer" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="hidden fixed inset-0 z-40 bg-[#141414]/85 flex items-center justify-center p-4 overflow-y-auto">
+      <div class="w-full max-w-lg bg-[#1f1f1f] border border-[#333333] rounded-2xl p-6 space-y-5 my-8">
+        <div class="flex items-center justify-between">
+          <h3 class="text-lg font-bold text-white">Settings</h3>
+          <button id="close-settings-btn" data-tv-focusable="true" class="text-[#b3b3b3] hover:text-white text-xl cursor-pointer">×</button>
+        </div>
+
+        <!-- Subscription Summary -->
+        <div class="bg-[#141414] border border-[#333333] rounded-xl p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div>
+            <p class="text-[#b3b3b3] uppercase font-semibold">Service ID</p>
+            <p id="settings-service-id" class="text-white font-bold mt-0.5">—</p>
+          </div>
+          <div>
+            <p class="text-[#b3b3b3] uppercase font-semibold">Package</p>
+            <p id="settings-package-name" class="text-white font-bold mt-0.5">—</p>
+          </div>
+          <div>
+            <p class="text-[#b3b3b3] uppercase font-semibold">Expiry Date</p>
+            <p id="settings-expiry-date" class="text-[#E50914] font-bold mt-0.5">2027-12-30</p>
+          </div>
+        </div>
+
+        <!-- Package Filter -->
+        <div>
+          <label for="settings-package-filter" class="block text-xs font-semibold text-[#b3b3b3] uppercase mb-1.5">Package Filter</label>
+          <select id="settings-package-filter" data-tv-focusable="true" class="w-full h-10 bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-3 text-sm text-white"></select>
+        </div>
+
+        <!-- Profiles & Kids Permissions + PIN Protection -->
+        <div class="bg-[#141414] border border-[#333333] rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-white">Profiles & Kids Permissions</h4>
+            <span id="settings-active-profile-label" class="text-xs text-[#b3b3b3]">Default</span>
+          </div>
+          <div id="settings-profiles-list" class="space-y-2"></div>
+          <form id="settings-add-profile-form" class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-[#2a2a2a]">
+            <input id="new-profile-name" type="text" required placeholder="Profile name" data-tv-focusable="true" class="h-10 bg-[#2a2a2a] border border-[#3a3a3a] rounded-lg px-3 text-xs text-white" />
+            <label class="inline-flex items-center gap-2 text-xs text-[#e5e5e5] px-1 cursor-pointer">
+              <input id="new-profile-kids" type="checkbox" class="px-check" data-tv-focusable="true" /> Kids Mode
+            </label>
+            <button type="submit" data-tv-focusable="true" class="h-10 bg-[#E50914] hover:bg-[#f6121d] text-white font-bold rounded-lg px-3 text-xs cursor-pointer">Add Profile</button>
+          </form>
+          <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-[#2a2a2a]">
+            <input id="settings-pin-input" type="password" maxlength="6" placeholder="4-6 digit PIN" data-tv-focusable="true" class="h-10 bg-[#2a2a2a] border border-[#3a3a3a] rounded-lg px-3 text-xs text-white w-36" />
+            <button type="button" id="settings-save-pin-btn" data-tv-focusable="true" class="h-10 bg-[#2a2a2a] hover:bg-[#333333] border border-[#444444] text-white font-semibold rounded-lg px-3 text-xs cursor-pointer">Save PIN</button>
+            <span id="settings-pin-status" class="text-xs text-[#b3b3b3]"></span>
+          </div>
+        </div>
+
+        <!-- Android TV Exclusive: Auto-Launch & Last-Channel Resume (stripped on mobile builds) -->
+        <div id="tv-auto-launch-section" class="hidden bg-[#141414] border border-[#E50914]/40 rounded-xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h4 class="text-xs font-bold uppercase tracking-wider text-white">Android TV Auto-Launch & Resume</h4>
+              <p class="text-[11px] text-[#b3b3b3]">Automatically resume your last watched channel on Android TV launch.</p>
+            </div>
+            <label class="inline-flex items-center gap-2 text-xs font-semibold text-white cursor-pointer">
+              <input id="tv-auto-launch-toggle" type="checkbox" class="px-check" data-tv-focusable="true" />
+              Enabled
+            </label>
+          </div>
+          <p id="tv-last-channel-status" class="text-[11px] text-[#b3b3b3]">Last channel: None saved</p>
+        </div>
+
+        <!-- Password Reset -->
+        <form id="settings-password-reset-form" class="bg-[#141414] border border-[#333333] rounded-xl p-4 space-y-2.5">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-white">Reset Account Password</h4>
+          <div class="flex gap-2">
+            <input id="settings-new-password" type="password" required minlength="4" placeholder="New password" data-tv-focusable="true" class="flex-1 h-10 bg-[#2a2a2a] border border-[#3a3a3a] rounded-lg px-3 text-xs text-white" />
+            <button type="submit" data-tv-focusable="true" class="h-10 bg-[#E50914] hover:bg-[#f6121d] text-white font-bold rounded-lg px-4 text-xs cursor-pointer">Update</button>
+          </div>
+          <p id="settings-pwd-status" class="text-xs text-[#b3b3b3] min-h-[14px]"></p>
+        </form>
+
+        <button id="cust-logout-btn" data-tv-focusable="true" class="w-full h-11 bg-[#2a2a2a] hover:bg-[#E50914] border border-[#444444] hover:border-[#E50914] text-white font-semibold rounded-xl transition cursor-pointer">
+          Log Out
+        </button>
+      </div>
+    </div>
+
+    <!-- Search Modal -->
+    <div id="search-modal" class="hidden fixed inset-0 z-40 bg-[#141414]/85 flex items-start justify-center pt-20 p-4">
+      <div class="w-full max-w-lg bg-[#1f1f1f] border border-[#333333] rounded-2xl p-5 space-y-4">
+        <div class="flex items-center gap-3">
+          <input id="search-input" type="text" placeholder="Search channels, movies, shows..." data-tv-focusable="true"
+            class="flex-1 h-11 bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-4 text-white focus:outline-none focus:border-[#E50914]" />
+          <button id="close-search-btn" data-tv-focusable="true" class="text-[#b3b3b3] hover:text-white text-xl cursor-pointer">×</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== ADMIN DASHBOARD (#/admin) — SINGLE SOURCE OF TRUTH ==================== -->
+  <div id="admin-root" style="display: none;" class="min-h-screen bg-[#141414] text-white">
+
+    <!-- 1. First-Time Admin Setup -->
+    <div id="admin-setup-view" class="hidden min-h-screen flex items-center justify-center px-4 py-10">
+      <div class="w-full max-w-sm bg-[#1f1f1f] border border-[#333333] rounded-2xl p-6 shadow-2xl">
+        <div class="flex items-center gap-2.5 mb-4">
+          <div class="store-logo-box w-9 h-9 rounded-xl bg-[#E50914] overflow-hidden flex items-center justify-center"></div>
+          <div>
+            <h1 class="text-lg font-extrabold text-white leading-tight">First-Time Admin Setup</h1>
+            <p class="text-xs text-[#b3b3b3]">Create your admin credentials</p>
+          </div>
+        </div>
+        <form id="admin-setup-form" class="space-y-4 mt-4">
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-[#b3b3b3] mb-1">Admin Username</label>
+            <input id="setup-username" type="text" required placeholder="admin"
+              class="w-full h-11 bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-4 text-white focus:outline-none focus:border-[#E50914]" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-[#b3b3b3] mb-1">Admin Password</label>
+            <input id="setup-password" type="password" required minlength="4" placeholder="Create password"
+              class="w-full h-11 bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-4 text-white focus:outline-none focus:border-[#E50914]" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-[#b3b3b3] mb-1">Confirm Password</label>
+            <input id="setup-confirm" type="password" required minlength="4" placeholder="Confirm password"
+              class="w-full h-11 bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-4 text-white focus:outline-none focus:border-[#E50914]" />
+          </div>
+          <p id="setup-error" class="text-xs text-[#E50914] min-h-[16px]"></p>
+          <button type="submit" class="w-full h-11 bg-[#E50914] hover:bg-[#f6121d] text-white font-bold rounded-xl transition cursor-pointer">
+            Save Admin Credentials
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- 2. Admin Login Gate -->
+    <div id="admin-login-view" class="hidden min-h-screen flex items-center justify-center px-4 py-10">
+      <div class="w-full max-w-sm bg-[#1f1f1f] border border-[#333333] rounded-2xl p-6 shadow-2xl">
+        <div class="flex items-center gap-2.5 mb-4">
+          <div class="store-logo-box w-9 h-9 rounded-xl bg-[#E50914] overflow-hidden flex items-center justify-center"></div>
+          <div>
+            <h1 class="text-lg font-extrabold text-white leading-tight">Admin Dashboard Login</h1>
+            <p class="text-xs text-[#b3b3b3]">Restricted Playplex control panel</p>
+          </div>
+        </div>
+        <form id="admin-login-form" class="space-y-4 mt-4">
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-[#b3b3b3] mb-1">Admin Username</label>
+            <input id="admin-user-input" type="text" required placeholder="Username"
+              class="w-full h-11 bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-4 text-white focus:outline-none focus:border-[#E50914]" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase tracking-wider text-[#b3b3b3] mb-1">Admin Password</label>
+            <div class="relative">
+              <input id="admin-pass-input" type="password" required placeholder="Password"
+                class="w-full h-11 bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-4 pr-14 text-white focus:outline-none focus:border-[#E50914]" />
+              <button type="button" id="admin-pass-toggle"
+                class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#b3b3b3] hover:text-white">Show</button>
+            </div>
+          </div>
+          <p id="admin-login-error" class="text-xs text-[#E50914] min-h-[16px]"></p>
+          <button type="submit" class="w-full h-11 bg-[#E50914] hover:bg-[#f6121d] text-white font-bold rounded-xl transition cursor-pointer">
+            Sign In to Dashboard
+          </button>
+          <button type="button" id="forgot-admin-reset-btn"
+            class="w-full text-xs font-semibold text-[#b3b3b3] hover:text-white py-1 transition cursor-pointer">
+            Forgot password? Reset First-Time Setup
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- 3. Authenticated Admin Dashboard -->
+    <div id="admin-dashboard-view" class="hidden min-h-screen flex flex-col">
+      <header class="bg-[#1f1f1f] border-b border-[#333333] px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="store-logo-box w-8 h-8 rounded-lg bg-[#E50914] overflow-hidden flex items-center justify-center"></div>
+          <div>
+            <h1 class="font-extrabold text-lg text-white leading-none">Playplex Admin</h1>
+            <p class="text-xs text-[#b3b3b3] mt-0.5">Real-time control panel</p>
+          </div>
+          <span id="admin-sync-badge" class="ml-2 text-xs font-semibold px-2.5 py-1 rounded-full bg-[#2a2a2a] text-white border border-[#444444]">
+            Connecting...
+          </span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="admin-export-json-btn" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-[#E50914]/60 text-white hover:bg-[#E50914]/20 cursor-pointer">
+            Export JSON
+          </button>
+          <button id="admin-export-csv-btn" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-[#3a3a3a] text-[#e5e5e5] hover:bg-[#2a2a2a] cursor-pointer">
+            Export CSV
+          </button>
+          <button id="admin-reset-creds-btn" class="text-xs font-semibold px-3 py-1.5 rounded-lg border border-[#3a3a3a] text-[#b3b3b3] hover:text-white hover:bg-[#2a2a2a] cursor-pointer">
+            Reset Credentials
+          </button>
+          <button id="admin-logout-btn" class="text-xs font-bold px-3.5 py-1.5 rounded-lg bg-[#E50914] text-white hover:bg-[#f6121d] cursor-pointer">
+            Log Out
+          </button>
+        </div>
+      </header>
+
+      <div class="bg-[#1a1a1a] border-b border-[#2a2a2a] px-4 sm:px-6 py-2 flex gap-2 overflow-x-auto no-scrollbar">
+        <button data-atab="overview" class="admin-tab px-4 py-1.5 rounded-full text-xs font-bold bg-[#E50914] text-white shrink-0">Overview & Security</button>
+        <button data-atab="users" class="admin-tab px-4 py-1.5 rounded-full text-xs font-semibold text-[#b3b3b3] hover:text-white shrink-0">Users & Admins</button>
+        <button data-atab="packages" class="admin-tab px-4 py-1.5 rounded-full text-xs font-semibold text-[#b3b3b3] hover:text-white shrink-0">Packages</button>
+        <button data-atab="streams" class="admin-tab px-4 py-1.5 rounded-full text-xs font-semibold text-[#b3b3b3] hover:text-white shrink-0">Streams & M3U/M3U8</button>
+        <button data-atab="payments" class="admin-tab px-4 py-1.5 rounded-full text-xs font-semibold text-[#b3b3b3] hover:text-white shrink-0">Payments & Logo</button>
+      </div>
+
+      <main class="max-w-6xl w-full mx-auto p-4 sm:p-6 space-y-6">
+
+        <!-- TAB: OVERVIEW & SECURITY -->
+        <section id="atab-overview" class="admin-panel space-y-6">
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="bg-[#1f1f1f] border border-[#333333] rounded-2xl p-5 flex items-center justify-between gap-3">
+              <div>
+                <h2 class="text-sm font-bold text-white">Maintenance Mode</h2>
+                <p class="text-xs text-[#b3b3b3] mt-0.5">Block customer portal</p>
+              </div>
+              <button id="maintenance-toggle-btn" class="px-4 py-2 rounded-xl font-bold text-xs bg-[#2a2a2a] border border-[#444444] text-white">OFF</button>
+            </div>
+            <div class="bg-[#1f1f1f] border border-[#333333] rounded-2xl p-5 flex items-center justify-between gap-3">
+              <div>
+                <h2 class="text-sm font-bold text-white">Hacker Protection</h2>
+                <p class="text-xs text-[#b3b3b3] mt-0.5">Brute-force & anomaly lock</p>
+              </div>
+              <button id="hacker-toggle-btn" class="px-4 py-2 rounded-xl font-bold text-xs bg-[#2a2a2a] border border-[#E50914]/60 text-white">ON</button>
+            </div>
+            <div class="bg-[#1f1f1f] border border-[#333333] rounded-2xl p-5 flex items-center justify-between gap-3">
+              <div>
+                <h2 class="text-sm font-bold text-white">Global Security</h2>
+                <p class="text-xs text-[#b3b3b3] mt-0.5">Force logout all sessions</p>
+              </div>
+              <button id="global-force-logout-btn" class="px-4 py-2 rounded-xl font-bold text-xs bg-[#E50914]/20 border border-[#E50914]/60 text-white hover:bg-[#E50914]/30">Force Logout</button>
+            </div>
+          </div>
+
+          <div class="bg-[#1f1f1f] border border-[#333333] rounded-2xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-[#333333] flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-base font-bold text-white">Active Devices</h2>
+              <button id="clear-all-connections-btn" class="text-xs font-bold px-3.5 py-1.5 rounded-lg bg-[#E50914]/20 text-white border border-[#E50914]/60 hover:bg-[#E50914]/30">
+                Clear All Connections
+              </button>
+            </div>
+            <table class="w-full text-sm text-left">
+              <thead class="bg-[#141414] text-xs uppercase text-[#b3b3b3] border-b border-[#333333]">
+                <tr>
+                  <th class="px-5 py-3">Device</th>
+                  <th class="px-5 py-3">Service #</th>
+                  <th class="px-5 py-3">Platform</th>
+                  <th class="px-5 py-3">Action</th>
+                </tr>
+              </thead>
+              <tbody id="admin-devices-tbody" class="divide-y divide-[#2a2a2a]">
+                <tr><td colspan="4" class="px-5 py-4 text-center text-[#b3b3b3] text-xs">No active devices recorded.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- TAB: USERS & ADMINS -->
+        <section id="atab-users" class="admin-panel hidden space-y-6">
+          <form id="admin-register-customer-form" class="bg-[#1f1f1f] border border-[#333333] rounded-2xl p-5 space-y-4">
+            <div>
+              <h2 class="text-base font-bold text-white">Create Customer Account</h2>
+              <p class="text-xs text-[#b3b3b3]">Admin-only provisioning to playplex_profiles</p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <input id="cust-reg-name" type="text" required placeholder="Full Name" class="bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-3 py-2 text-sm text-white" />
+              <input id="cust-reg-service" type="text" required pattern="^PX-[A-Za-z0-9_-]{2,}$" placeholder="Service ID (e.g. PX-133)" class="bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-3 py-2 text-sm text-white" />
+              <div class="relative">
+                <input id="cust-reg-password" type="password" required minlength="4" placeholder="Password" class="w-full bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-3 py-2 pr-14 text-sm text-white" />
+                <button type="button" id="cust-reg-pass-toggle" class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#b3b3b3] hover:text-white">Show</button>
+              </div>
+              <select id="cust-reg-package" required class="bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-3 py-2 text-sm text-white"></select>
+            </div>
+            <div class="flex items-center justify-between gap-3">
+              <p id="cust-reg-status" class="text-xs text-[#b3b3b3] min-h-[16px]"></p>
+              <button type="submit" class="bg-[#E50914] hover:bg-[#f6121d] text-white font-bold px-5 py-2 rounded-xl text-sm cursor-pointer">
+                Create Customer
+              </button>
+            </div>
+          </form>
+
+          <div class="bg-[#1f1f1f] border border-[#333333] rounded-2xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-[#333333] flex items-center justify-between">
+              <h2 class="text-base font-bold text-white">Customer User Management List</h2>
+              <span class="text-xs text-[#b3b3b3]">playplex_profiles</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm text-left">
+                <thead class="bg-[#141414] text-xs uppercase text-[#b3b3b3] border-b border-[#333333]">
+                  <tr>
+                    <th class="px-5 py-3">Name</th>
+                    <th class="px-5 py-3">Service #</th>
+                    <th class="px-5 py-3">Package</th>
+                    <th class="px-5 py-3">Status</th>
+                    <th class="px-5 py-3">Controls</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-profiles-tbody" class="divide-y divide-[#2a2a2a]">
+                  <tr><td colspan="5" class="px-5 py-4 text-center text-[#b3b3b3] text-xs">No customer accounts yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <form id="add-admin-user-form" class="bg-[#1f1f1f] border border-[#333333] rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+            <div>
+              <label class="block text-xs text-[#b3b3b3] mb-1">New Admin Username</label>
+              <input id="new-admin-username" type="text" required placeholder="moderator" class="w-full bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-3 py-2 text-sm text-white" />
+            </div>
+            <div>
+              <label class="block text-xs text-[#b3b3b3] mb-1">New Admin Password</label>
+              <input id="new-admin-password" type="password" required minlength="4" placeholder="Password" class="w-full bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-3 py-2 text-sm text-white" />
+            </div>
+            <button type="submit" class="bg-[#E50914] hover:bg-[#f6121d] text-white font-bold px-4 py-2 rounded-xl text-sm cursor-pointer">
+              Create Admin User
+            </button>
+          </form>
+          <p id="add-admin-status" class="text-xs text-[#b3b3b3] min-h-[16px]"></p>
+
+          <div class="bg-[#1f1f1f] border border-[#333333] rounded-2xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-[#333333] flex items-center justify-between">
+              <h2 class="text-base font-bold text-white">Admin Accounts</h2>
+              <span class="text-xs text-[#b3b3b3]">playplex_admins</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-sm text-left">
+                <thead class="bg-[#141414] text-xs uppercase text-[#b3b3b3] border-b border-[#333333]">
+                  <tr>
+                    <th class="px-5 py-3">Username</th>
+                    <th class="px-5 py-3">Role</th>
+                    <th class="px-5 py-3">Action</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-accounts-tbody" class="divide-y divide-[#2a2a2a]">
+                  <tr><td colspan="3" class="px-5 py-4 text-center text-[#b3b3b3] text-xs">Primary local admin active.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB: PACKAGES -->
+        <section id="atab-packages" class="admin-panel hidden space-y-6">
+          <form id="package-form" class="bg-[#1f1f1f] border border-[#333333] rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+            <input id="pkg-name" type="text" required placeholder="Package Name" class="bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-3 py-2 text-sm text-white" />
+            <input id="pkg-price" type="number" step="0.01" min="0" required placeholder="Base Price ($)" class="bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-3 py-2 text-sm text-white" />
+            <input id="pkg-discount" type="number" step="0.01" min="0" placeholder="Discount ($)" class="bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-3 py-2 text-sm text-white" />
+            <input id="pkg-devices" type="number" min="1" value="2" required class="bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-3 py-2 text-sm text-white" />
+            <div class="flex gap-2">
+              <select id="pkg-platform" class="flex-1 bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-3 py-2 text-sm text-white">
+                <option value="all">All</option>
+                <option value="web">Web</option>
+                <option value="mobile">Mobile</option>
+                <option value="tv">TV</option>
+              </select>
+              <button type="submit" class="bg-[#E50914] hover:bg-[#f6121d] text-white font-bold px-4 py-2 rounded-xl text-sm">Add</button>
+            </div>
+          </form>
+          <div class="bg-[#1f1f1f] border border-[#333333] rounded-2xl overflow-hidden">
+            <div class="px-5 py-3 border-b border-[#333333] flex items-center justify-between">
+              <h2 class="text-sm font-bold text-white">Active Packages</h2>
+              <span id="packages-count-badge" class="text-xs text-[#b3b3b3]">0 packages</span>
+            </div>
+            <table class="w-full text-sm text-left">
+              <thead class="bg-[#141414] text-xs uppercase text-[#b3b3b3] border-b border-[#333333]">
+                <tr>
+                  <th class="px-5 py-3">Package</th>
+                  <th class="px-5 py-3">Price</th>
+                  <th class="px-5 py-3">Devices</th>
+                  <th class="px-5 py-3">Platform</th>
+                  <th class="px-5 py-3">Action</th>
+                </tr>
+              </thead>
+              <tbody id="admin-packages-tbody" class="divide-y divide-[#2a2a2a]"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- TAB: STREAMS & M3U/M3U8 -->
+        <section id="atab-streams" class="admin-panel hidden space-y-6">
+          <form id="channel-form" class="bg-[#1f1f1f] border border-[#333333] rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+            <input id="ch-name" type="text" required placeholder="Channel Name" class="bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-3 py-2 text-sm text-white" />
+            <input id="ch-url" type="url" required placeholder="Stream URL (.m3u / .m3u8)" class="bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-3 py-2 text-sm text-white" />
+            <select id="ch-protocol" class="bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-3 py-2 text-sm text-white">
+              <option value="M3U8">M3U8</option>
+              <option value="M3U">M3U</option>
+            </select>
+            <input id="ch-logo" type="url" placeholder="Logo URL" class="bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-3 py-2 text-sm text-white" />
+            <button type="submit" class="bg-[#E50914] hover:bg-[#f6121d] text-white font-bold px-4 py-2 rounded-xl text-sm">Save Channel</button>
+          </form>
+          <p id="channel-error" class="text-xs text-[#E50914] min-h-[16px]"></p>
+
+          <!-- Required Post-Save Manual Package Assignment Bar -->
+          <div id="post-save-package-bar" class="hidden bg-[#1f1f1f] border border-[#E50914]/60 rounded-2xl p-4 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p class="text-xs font-extrabold uppercase tracking-wider text-[#E50914]">Required Step: Assign Packages</p>
+                <p id="post-save-channel-label" class="text-sm font-bold text-white"></p>
+              </div>
+              <button type="button" id="dismiss-post-save-bar" class="text-xs text-[#b3b3b3] hover:text-white">Later (Keep Draft)</button>
+            </div>
+            <div id="post-save-package-checks" class="flex flex-wrap gap-2"></div>
+            <div class="flex items-center gap-3">
+              <button type="button" id="confirm-post-save-packages" class="bg-[#E50914] hover:bg-[#f6121d] text-white font-bold px-4 py-2 rounded-xl text-xs cursor-pointer">
+                Assign & Publish Channel
+              </button>
+              <span id="post-save-pkg-error" class="text-xs text-[#E50914]"></span>
+            </div>
+          </div>
+
+          <div class="bg-[#1f1f1f] border border-[#333333] rounded-2xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-[#333333] flex items-center justify-between">
+              <h2 class="text-base font-bold text-white">Live Stream Tracker</h2>
+              <span id="channels-count-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-[#2a2a2a] text-[#e5e5e5]">0 channels</span>
+            </div>
+            <div id="admin-channels-list" class="divide-y divide-[#2a2a2a]">
+              <div class="px-5 py-6 text-center text-[#b3b3b3] text-xs">No channels saved yet. Add one above to build the list.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB: PAYMENTS & LOCAL STORE LOGO -->
+        <section id="atab-payments" class="admin-panel hidden grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div class="bg-[#1f1f1f] border border-[#333333] rounded-2xl p-5 space-y-4">
+            <h2 class="text-base font-bold text-white">Payment Gateway Toggles</h2>
+            <label class="flex items-center justify-between bg-[#141414] border border-[#333333] rounded-xl px-4 py-3">
+              <span class="text-sm text-white">Card / Stripe</span>
+              <input id="gw-card" type="checkbox" checked class="px-check" />
+            </label>
+            <label class="flex items-center justify-between bg-[#141414] border border-[#333333] rounded-xl px-4 py-3">
+              <span class="text-sm text-white">Bank Transfer</span>
+              <input id="gw-bank" type="checkbox" class="px-check" />
+            </label>
+            <label class="flex items-center justify-between bg-[#141414] border border-[#333333] rounded-xl px-4 py-3">
+              <span class="text-sm text-white">Mobile Wallet</span>
+              <input id="gw-wallet" type="checkbox" checked class="px-check" />
+            </label>
+            <button id="save-gateways-btn" class="bg-[#E50914] hover:bg-[#f6121d] text-white font-bold px-5 py-2.5 rounded-xl text-sm">Save Gateway Settings</button>
+          </div>
+
+          <div class="bg-[#1f1f1f] border border-[#333333] rounded-2xl p-5 space-y-4">
+            <h2 class="text-base font-bold text-white">Local Store Logo</h2>
+            <p class="text-xs text-[#b3b3b3]">Managed strictly inside #/admin and synced one-way to the customer portal.</p>
+            <div class="flex items-center gap-4">
+              <div class="store-logo-box w-14 h-14 rounded-2xl bg-[#E50914] overflow-hidden flex items-center justify-center shrink-0"></div>
+              <input id="store-logo-input" type="file" accept="image/*" class="text-xs text-[#b3b3b3]" />
+            </div>
+            <button id="clear-store-logo-btn" class="text-xs font-semibold text-[#E50914] hover:underline">Reset to Default Logo</button>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Admin Customer Package Edit Modal -->
+  <div id="edit-customer-pkg-modal" class="hidden fixed inset-0 z-50 bg-[#141414]/85 flex items-center justify-center p-4">
+    <div class="w-full max-w-sm bg-[#1f1f1f] border border-[#333333] rounded-2xl p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-bold text-white">Edit Customer Package</h3>
+        <button type="button" id="close-edit-pkg-modal" class="text-[#b3b3b3] hover:text-white text-xl">×</button>
+      </div>
+      <p id="edit-pkg-customer-label" class="text-xs text-[#b3b3b3]"></p>
+      <select id="edit-pkg-select" class="w-full h-11 bg-[#2a2a2a] border border-[#3a3a3a] rounded-xl px-3 text-sm text-white"></select>
+      <div class="flex justify-end gap-2">
+        <button type="button" id="cancel-edit-pkg-btn" class="px-4 py-2 rounded-xl text-xs border border-[#3a3a3a] text-[#b3b3b3]">Cancel</button>
+        <button type="button" id="save-edit-pkg-btn" class="px-4 py-2 rounded-xl text-xs font-bold bg-[#E50914] text-white">Save Package</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- NON-MODULE ROUTER: Runs immediately and stays in sync with hash/state -->
+  <script>
+    (function () {
+      var ADMIN_LOCAL_KEY = "playplex_admin_auth";
+      var ADMIN_SESSION_KEY = "playplex_admin_session";
+      var TV_AUTO_LAUNCH_KEY = "playplex_tv_auto_launch";
+      var TV_LAST_CHANNEL_KEY = "playplex_tv_last_channel";
+
+      function isAdminHash() {
+        var h = (window.location.hash || "").toLowerCase();
+        return h.indexOf("#/admin") === 0 || h === "#admin";
+      }
+
+      // Strictly purge TV auto-launch/resume keys on non-TV mobile builds
+      var buildTarget = (window.PLAYPLEX_BUILD_TARGET || document.documentElement.getAttribute("data-platform") || "auto").toLowerCase();
+      var ua = navigator.userAgent || "";
+      var isExplicitTv = buildTarget === "tv" || buildTarget === "android-tv" ||
+        /Android TV|BRAVIA|AFT|Shield|MiTV|Chromecast|GoogleTV|SmartTV|TV Box|Leanback/i.test(ua);
+      var isMobileUA = /Android|iPhone|iPad|iPod|Mobile|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+      if (buildTarget === "mobile" || (isMobileUA && !isExplicitTv)) {
+        try {
+          localStorage.removeItem(TV_AUTO_LAUNCH_KEY);
+          localStorage.removeItem(TV_LAST_CHANNEL_KEY);
+        } catch (e) {}
+      }
+
+      window.syncPlayplexRoute = function () {
+        var c = document.getElementById("customer-root");
+        var a = document.getElementById("admin-root");
+        var setupView = document.getElementById("admin-setup-view");
+        var loginView = document.getElementById("admin-login-view");
+        var dashView = document.getElementById("admin-dashboard-view");
+
+        if (isAdminHash()) {
+          if (c) c.style.display = "none";
+          if (a) a.style.display = "block";
+
+          var hasAuth = false;
+          try {
+            var raw = localStorage.getItem(ADMIN_LOCAL_KEY);
+            if (raw) {
+              var parsed = JSON.parse(raw);
+              hasAuth = Boolean(parsed && parsed.username);
+            }
+          } catch (e) { hasAuth = false; }
+
+          var logged = false;
+          try { logged = sessionStorage.getItem(ADMIN_SESSION_KEY) === "active"; } catch (e) { logged = false; }
+
+          if (setupView) setupView.classList.toggle("hidden", hasAuth);
+          if (loginView) loginView.classList.toggle("hidden", !hasAuth || logged);
+          if (dashView) dashView.classList.toggle("hidden", !hasAuth || !logged);
+        } else {
+          if (a) a.style.display = "none";
+          if (c) c.style.display = "block";
+        }
+      };
+
+      window.syncPlayplexRoute();
+      window.addEventListener("hashchange", window.syncPlayplexRoute);
+    })();
+  </script>
+
+  <!-- APP & FIREBASE MODULE -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+    import {
+      getFirestore, doc, setDoc, deleteDoc, onSnapshot,
+      collection, addDoc, getDocs, serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCusaJcKnYj8grweUVqkHxD4FzSy37ciE4",
+      authDomain: "playplax-3ea28.firebaseapp.com",
+      projectId: "playplax-3ea28",
+      storageBucket: "playplax-3ea28.firebasestorage.app",
+      messagingSenderId: "669557086590",
+      appId: "1:669557086590:web:5723917d9e2b65c107fb2f",
+      measurementId: "G-20KJG1QJQP"
+    };
+
+    const ADMIN_LOCAL_KEY = "playplex_admin_auth";
+    const ADMIN_SESSION_KEY = "playplex_admin_session";
+    const LOGO_LOCAL_KEY = "playplex_store_logo";
+    const PROFILES_LOCAL_KEY = "playplex_profiles_cache";
+    const TV_AUTO_LAUNCH_KEY = "playplex_tv_auto_launch";
+    const TV_LAST_CHANNEL_KEY = "playplex_tv_last_channel";
+
+    let db = null;
+    let isGuestDemo = false;
+    let isCustomerSignedIn = false;
+    let channelsCache = [];
+    let profilesCache = [];
+    let adminUsersCache = [];
+    let editingChannelId = null;
+    let pendingChannelId = null;
+    let editingCustomerId = null;
+    let customerPackageFilter = "all";
+    let activeMovieGenre = "all";
+    let packagesCache = [
+      { id: "starter-web", name: "Starter Web", basePrice: 9.99, discountPrice: null, deviceLimit: 1, targetPlatform: "web" },
+      { id: "mobile-only", name: "Mobile Go", basePrice: 6.99, discountPrice: 4.99, deviceLimit: 1, targetPlatform: "mobile" },
+      { id: "tv-box", name: "Living Room TV", basePrice: 14.99, discountPrice: null, deviceLimit: 3, targetPlatform: "tv" }
+    ];
+    let gatewaysCache = { card: true, bank: false, wallet: true };
+
+    try {
+      const savedProfiles = JSON.parse(localStorage.getItem(PROFILES_LOCAL_KEY) || "[]");
+      if (Array.isArray(savedProfiles)) profilesCache = savedProfiles;
+    } catch {}
+
+    function escapeHtml(val) {
+      return String(val ?? "")
+        .replace(/&/g, "&")
+        .replace(/</g, "<")
+        .replace(/>/g, ">")
+        .replace(/"/g, """)
+        .replace(/'/g, "'");
+    }
+
+    function isAdminAuthenticated() {
+      const h = (window.location.hash || "").toLowerCase();
+      return (h.startsWith("#/admin") || h === "#admin") && sessionStorage.getItem(ADMIN_SESSION_KEY) === "active";
+    }
+
+    function applyStoreLogo(dataUrl) {
+      document.querySelectorAll(".store-logo-box").forEach(box => {
+        box.innerHTML = dataUrl ? `<img src="${dataUrl}" alt="Playplex Logo" class="w-full h-full object-cover" />` : "";
+      });
+    }
+    try { applyStoreLogo(localStorage.getItem(LOGO_LOCAL_KEY)); } catch {}
+
+    async function hashPassword(str) {
+      try {
+        const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+      } catch {
+        return btoa(unescape(encodeURIComponent(str)));
+      }
+    }
+
+    function renderAdminGate() {
+      if (typeof window.syncPlayplexRoute === "function") {
+        window.syncPlayplexRoute();
+      }
+    }
+
+    async function resetAdminToFirstTimeSetup() {
+      if (!isAdminAuthenticated()) return;
+      if (!confirm("Reset admin credentials and return to First-Time Setup?")) return;
+      localStorage.removeItem(ADMIN_LOCAL_KEY);
+      sessionStorage.removeItem(ADMIN_SESSION_KEY);
+      renderAdminAccountsTable();
+      syncTvAutoLaunchUI();
+      if (db) { try { await deleteDoc(doc(db, "playplex_settings", "admin_auth")); } catch {} }
+      renderAdminGate();
+    }
+
+    function redirectToSignIn(reason) {
+      isGuestDemo = false;
+      isCustomerSignedIn = false;
+      document.getElementById("customer-app-view").classList.add("hidden");
+      document.getElementById("customer-login-view").classList.remove("hidden");
+      const n = document.getElementById("auth-redirect-notice");
+      n.textContent = reason || "";
+      n.classList.toggle("hidden", !reason);
+    }
+
+    // Export helpers (JSON & CSV)
+    function triggerDownload(filename, content, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function csvCell(v) {
+      const s = String(v ?? "").replace(/"/g, '""');
+      return `"${s}"`;
+    }
+
+    document.getElementById("admin-export-json-btn").addEventListener("click", () => {
+      if (!isAdminAuthenticated()) return;
+      const exportPayload = {
+        exportedAt: new Date().toISOString(),
+        packages: packagesCache,
+        channels: channelsCache,
+        profiles: profilesCache.map(({ passwordHash, ...rest }) => rest),
+        admins: adminUsersCache.map(({ passwordHash, ...rest }) => rest),
+        gateways: gatewaysCache
+      };
+      triggerDownload(`playplex-export-${Date.now()}.json`, JSON.stringify(exportPayload, null, 2), "application/json");
+    });
+
+    document.getElementById("admin-export-csv-btn").addEventListener("click", () => {
+      if (!isAdminAuthenticated()) return;
+      const rows = [
+        ["Type", "ID", "Name", "ServiceOrURL", "PackageOrProtocol", "StatusOrPrice"].map(csvCell).join(",")
+      ];
+      profilesCache.forEach(p => rows.push([
+        "customer", p.id, p.name || "", p.serviceNumber || "", p.package || "", p.status || "Active"
+      ].map(csvCell).join(",")));
+      packagesCache.forEach(pkg => rows.push([
+        "package", pkg.id, pkg.name || "", pkg.targetPlatform || "all", pkg.deviceLimit || 1, pkg.basePrice ?? ""
+      ].map(csvCell).join(",")));
+      channelsCache.forEach(ch => rows.push([
+        "channel", ch.id, ch.name || "", ch.url || "", ch.protocol || "M3U8", ch.published ? "Published" : "Draft"
+      ].map(csvCell).join(",")));
+      triggerDownload(`playplex-export-${Date.now()}.csv`, rows.join("\n"), "text/csv;charset=utf-8");
+    });
+
+    // Navigation tab switching (ensures Movies page is always visible & unclipped)
+    document.querySelectorAll(".nav-tab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const tab = btn.dataset.tab;
+        document.querySelectorAll(".nav-tab").forEach(b => {
+          const active = b.dataset.tab === tab;
+          b.classList.toggle("bg-[#E50914]", active);
+          b.classList.toggle("text-white", active);
+          b.classList.toggle("font-bold", active);
+          b.classList.toggle("text-[#b3b3b3]", !active);
+        });
+        const hero = document.getElementById("section-hero");
+        const tvSec = document.getElementById("section-live-tv");
+        const movSec = document.getElementById("section-movies");
+        if (tab === "TV") {
+          hero.classList.add("hidden");
+          tvSec.classList.remove("hidden");
+          movSec.classList.add("hidden");
+        } else if (tab === "Movies" || tab === "Videoclub") {
+          hero.classList.add("hidden");
+          tvSec.classList.add("hidden");
+          movSec.classList.remove("hidden");
+        } else {
+          hero.classList.remove("hidden");
+          tvSec.classList.remove("hidden");
+          movSec.classList.remove("hidden");
+        }
+      });
+    });
+
+    // Movie genre chip filtering
+    document.querySelectorAll(".movie-genre-chip").forEach(chip => {
+      chip.addEventListener("click", () => {
+        activeMovieGenre =
