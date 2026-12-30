@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Playplex</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background-color: #0f172a;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    .player-landscape-rotate {
+      transform: rotate(90deg);
+      transform-origin: center center;
+    }
+    #playplex-player-modal:fullscreen,
+    #playplex-player-modal:-webkit-full-screen {
+      width: 100vw;
+      height: 100vh;
+      max-width: none;
+      border-radius: 0;
+      padding: 0;
+      background: #000;
+    }
+    #playplex-player-modal:fullscreen #player-stage,
+    #playplex-player-modal:-webkit-full-screen #player-stage {
+      width: 100%;
+      height: 100%;
+      border-radius: 0;
+    }
+    .player-hud-layer {
+      transition: opacity 300ms ease;
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .player-hud-hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    [data-tv-focusable="true"]:focus-visible {
+      outline: 3px solid #facc15;
+      outline-offset: 2px;
+    }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen antialiased">
+
+  <!-- ==================== CUSTOMER PORTAL (#/) ==================== -->
+  <div id="customer-root">
+
+    <!-- Maintenance Mode Overlay -->
+    <div id="maintenance-overlay" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-6 text-center">
+      <div class="max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-8 shadow-2xl">
+        <div class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-yellow-400/20 text-yellow-400 flex items-center justify-center text-2xl font-bold">!</div>
+        <h2 class="text-2xl font-bold text-white mb-2">Under Maintenance</h2>
+        <p class="text-slate-400 text-sm">Playplex is currently undergoing scheduled maintenance. Please check back shortly.</p>
+      </div>
+    </div>
+
+    <!-- Platform Access Denied Overlay -->
+    <div id="platform-block-overlay" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-6 text-center">
+      <div class="max-w-md bg-slate-900 border border-rose-500/50 rounded-2xl p-8 shadow-2xl space-y-4">
+        <div class="w-14 h-14 mx-auto rounded-2xl bg-rose-500/20 text-rose-400 flex items-center justify-center text-2xl font-bold">!</div>
+        <h2 class="text-xl font-bold text-white">Device Not Allowed for This Package</h2>
+        <p id="platform-block-reason" class="text-slate-300 text-sm">Your current package does not permit access on this device platform.</p>
+        <button type="button" id="platform-block-logout-btn" class="w-full bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold py-2.5 rounded-xl text-sm cursor-pointer">
+          Back to Sign In
+        </button>
+      </div>
+    </div>
+
+    <!-- Customer Login View -->
+    <div id="customer-login-view" class="min-h-screen flex items-center justify-center px-4 py-10">
+      <div class="w-full max-w-sm">
+        <div class="flex flex-col items-center mb-8">
+          <div class="store-logo-box w-14 h-14 rounded-2xl bg-yellow-400 mb-3 shadow-lg shadow-yellow-400/20 overflow-hidden flex items-center justify-center"></div>
+          <h1 class="text-3xl font-extrabold tracking-tight text-white">Playplex</h1>
+          <p class="text-lg font-semibold text-white mt-3">Welcome back</p>
+          <p class="text-sm text-slate-400 text-center mt-1">Sign in with your service number to start watching</p>
+        </div>
+
+        <p id="auth-redirect-notice" class="hidden mb-4 bg-yellow-400/15 border border-yellow-400/40 text-yellow-300 text-xs rounded-xl px-4 py-2.5 text-center"></p>
+
+        <form id="customer-login-form" class="bg-slate-800/80 border border-slate-700 rounded-2xl p-6 space-y-4 shadow-xl">
+          <div>
+            <label class="block text-xs font-semibold tracking-wider text-slate-400 uppercase mb-1.5">Service Number</label>
+            <input id="cust-service-input" type="text" required placeholder="PX-884021" data-tv-focusable="true"
+              class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-500 focus:outline-none focus:border-yellow-400" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold tracking-wider text-slate-400 uppercase mb-1.5">Password</label>
+            <div class="relative">
+              <input id="cust-pass-input" type="password" required placeholder="••••••••" data-tv-focusable="true"
+                class="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-3 pr-16 text-white placeholder-slate-500 focus:outline-none focus:border-yellow-400" />
+              <button type="button" id="cust-pass-toggle" data-tv-focusable="true"
+                class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 hover:text-yellow-400">
+                Show
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" data-tv-focusable="true"
+            class="w-full bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold py-3 rounded-xl transition cursor-pointer">
+            Log In
+          </button>
+
+          <button type="button" id="cust-guest-btn" data-tv-focusable="true"
+            class="w-full border border-yellow-400/50 hover:bg-yellow-400/10 text-yellow-400 font-semibold py-2.5 rounded-xl transition">
+            Explore as Guest
+          </button>
+
+          <div class="pt-2 border-t border-slate-700/80 text-center">
+            <button type="button" id="toggle-cust-register-btn" data-tv-focusable="true"
+              class="text-xs font-semibold text-yellow-400 hover:underline cursor-pointer">
+              Create Customer Account (Service ID)
+            </button>
+          </div>
+        </form>
+
+        <!-- Customer Registration Form -->
+        <form id="portal-register-customer-form" class="hidden mt-4 bg-slate-800/80 border border-slate-700 rounded-2xl p-6 space-y-3.5 shadow-xl">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-white">Register Customer Account</h2>
+            <button type="button" id="cancel-cust-register-btn" data-tv-focusable="true" class="text-xs text-slate-400 hover:text-white">Back to Login</button>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-400 mb-1">Customer Name</label>
+            <input id="portal-reg-name" type="text" required placeholder="Alex Rivera" data-tv-focusable="true"
+              class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-400 mb-1">Service ID (PX-133)</label>
+            <input id="portal-reg-service" type="text" required pattern="^PX-[A-Za-z0-9_-]{2,}$" placeholder="PX-133" data-tv-focusable="true"
+              class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-400 mb-1">Package</label>
+            <select id="portal-reg-package" required data-tv-focusable="true"
+              class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-400 mb-1">Password</label>
+            <div class="relative">
+              <input id="portal-reg-password" type="password" required minlength="4" placeholder="Create password" data-tv-focusable="true"
+                class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 pr-14 text-sm text-white" />
+              <button type="button" id="portal-reg-pass-toggle" data-tv-focusable="true"
+                class="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 hover:text-yellow-400">Show</button>
+            </div>
+          </div>
+          <p id="portal-reg-status" class="text-xs text-emerald-300 min-h-[16px]"></p>
+          <button type="submit" data-tv-focusable="true"
+            class="w-full bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold py-2.5 rounded-xl text-sm transition cursor-pointer">
+            Create & Sign In
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Customer App View -->
+    <div id="customer-app-view" class="hidden min-h-screen flex flex-col">
+      <header class="sticky top-0 z-30 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-4">
+          <div class="flex items-center gap-2">
+            <div class="store-logo-box w-8 h-8 rounded-lg bg-yellow-400 overflow-hidden flex items-center justify-center"></div>
+            <span class="font-extrabold text-xl tracking-tight text-white">Playplex</span>
+          </div>
+          <nav class="hidden sm:flex items-center gap-2">
+            <button data-tab="Home" data-tv-focusable="true" class="nav-tab px-4 py-1.5 rounded-full text-sm font-bold bg-yellow-400 text-slate-950">Home</button>
+            <button data-tab="TV" data-tv-focusable="true" class="nav-tab px-4 py-1.5 rounded-full text-sm font-semibold text-slate-300 hover:text-white">TV</button>
+            <button data-tab="Videoclub" data-tv-focusable="true" class="nav-tab px-4 py-1.5 rounded-full text-sm font-semibold text-slate-300 hover:text-white">Videoclub</button>
+          </nav>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <span id="header-wallet-badge" class="bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-bold px-3 py-1.5 rounded-full">
+            Wallet: $0.00
+          </span>
+          <button id="open-search-btn" title="Search" data-tv-focusable="true" class="p-2 rounded-full hover:bg-slate-800 text-slate-300 text-xs font-semibold">Search</button>
+          <span title="Connected" class="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block"></span>
+          <button id="open-settings-btn" title="Settings" class="p-2 rounded-full hover:bg-slate-800 text-slate-300 text-xs font-semibold">Settings</button>
+          <span id="active-profile-badge" class="hidden sm:inline-block bg-slate-800 border border-slate-700 text-xs font-semibold px-3 py-1.5 rounded-full text-yellow-400">
+            Guest
+          </span>
+        </div>
+      </header>
+
+      <div id="guest-banner" class="hidden bg-yellow-400/10 border-b border-yellow-400/30 px-4 py-2 text-xs text-yellow-300 flex items-center justify-between gap-3">
+        <span>Guest Demo Mode (Display-Only) — Sign in to play streams or activate packages.</span>
+        <button id="guest-signin-cta" data-tv-focusable="true" class="font-bold underline shrink-0">Sign In</button>
+      </div>
+
+      <main class="flex-1 p-4 sm:p-6 space-y-8 max-w-7xl mx-auto w-full">
+        <!-- Customer Active Package & Wallet Summary Card -->
+        <section id="customer-pkg-summary-card" class="bg-slate-800/70 border border-slate-700 rounded-2xl p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4 text-xs">
+          <div>
+            <p class="text-slate-400 uppercase font-semibold">Service ID</p>
+            <p id="card-service-id" class="text-white font-bold mt-1">—</p>
+          </div>
+          <div>
+            <p class="text-slate-400 uppercase font-semibold">Package</p>
+            <p id="card-package-name" class="text-yellow-400 font-bold mt-1">—</p>
+          </div>
+          <div>
+            <p class="text-slate-400 uppercase font-semibold">Platform / Devices</p>
+            <p id="card-package-platform" class="text-sky-300 font-bold mt-1 uppercase">—</p>
+          </div>
+          <div>
+            <p class="text-slate-400 uppercase font-semibold">Price</p>
+            <p id="card-package-price" class="text-white font-bold mt-1">—</p>
+          </div>
+          <div>
+            <p class="text-slate-400 uppercase font-semibold">Expiry / Status</p>
+            <p id="card-package-expiry" class="text-emerald-300 font-bold mt-1">—</p>
+          </div>
+          <div class="flex flex-col justify-between">
+            <div>
+              <p class="text-slate-400 uppercase font-semibold">Wallet Balance</p>
+              <p id="card-wallet-balance" class="text-emerald-400 font-extrabold text-sm mt-1">$0.00</p>
+            </div>
+            <button type="button" id="card-reactivate-wallet-btn" data-tv-focusable="true" class="hidden mt-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-3 py-1 rounded-lg text-[11px] cursor-pointer">
+              Reactivate with Wallet
+            </button>
+          </div>
+        </section>
+
+        <!-- Auto-Adjusting Bitrate Dashboard (0.28 Mbps - 9.00 Mbps) -->
+        <section id="abr-speed-dashboard" class="bg-slate-800/70 border border-slate-700 rounded-2xl p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-bold text-white">Adaptive Bitrate (ABR) Auto-Adjust</h3>
+              <p class="text-xs text-slate-400">Automatically scales streaming speed between 0.28 Mbps and 9.00 Mbps</p>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <span id="abr-mode-badge" class="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">AUTO</span>
+              <span id="abr-quality-label" class="px-2.5 py-1 rounded-full bg-yellow-400/20 text-yellow-300 font-bold">HD (4.50 Mbps)</span>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center text-xs">
+            <div>
+              <p class="text-slate-400 uppercase font-semibold">Current Speed</p>
+              <p id="abr-current-speed" class="text-2xl font-extrabold text-white mt-0.5">4.50 Mbps</p>
+            </div>
+            <div class="sm:col-span-2 space-y-1.5">
+              <div class="flex justify-between text-[11px] text-slate-400 font-semibold">
+                <span>0.28 Mbps (Low)</span>
+                <span>4.50 Mbps (HD)</span>
+                <span>9.00 Mbps (4K Ultra)</span>
+              </div>
+              <div class="w-full h-3 bg-slate-950 rounded-full overflow-hidden border border-slate-700">
+                <div id="abr-speed-bar" class="h-full bg-gradient-to-r from-amber-400 via-emerald-400 to-sky-400 transition-all duration-500" style="width: 48%;"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="relative rounded-2xl overflow-hidden bg-gradient-to-r from-slate-800 via-slate-800/90 to-yellow-500/20 border border-slate-700 p-6 sm:p-10">
+          <span class="inline-block bg-yellow-400 text-slate-950 text-xs font-extrabold uppercase px-2.5 py-0.5 rounded-full mb-3">Featured</span>
+          <h2 class="text-2xl sm:text-4xl font-extrabold text-white mb-2">Stellar Horizon</h2>
+          <p class="text-slate-300 text-sm sm:text-base max-w-xl mb-5">Stream live channels, blockbuster movies, and exclusive originals in 4K HDR.</p>
+          <div class="flex flex-wrap gap-3">
+            <button data-protected="playback" data-kind="movie" data-channel="Stellar Horizon" data-protocol="M3U8" data-url="" data-tv-focusable="true"
+              class="protected-action bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold px-5 py-2.5 rounded-xl text-sm">Watch Now</button>
+          </div>
+          <p id="playback-status" class="mt-3 text-xs text-emerald-300 min-h-[16px]"></p>
+        </section>
+
+        <!-- LIVE TV SECTION -->
+        <section id="section-live-tv">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <h3 class="text-lg font-bold text-white">Live TV Channels</h3>
+            <div class="flex items-center gap-2 text-xs">
+              <label for="customer-package-filter" class="text-slate-400 font-semibold">Package Filter:</label>
+              <select id="customer-package-filter" data-tv-focusable="true" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-1.5 text-white focus:outline-none focus:border-yellow-400">
+                <option value="all">All Published Packages</option>
+              </select>
+            </div>
+          </div>
+          <div id="customer-channels-row" class="flex gap-4 overflow-x-auto no-scrollbar snap-x pb-2"></div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Player Modal -->
+    <div id="playplex-player-modal" class="hidden fixed inset-0 z-50 bg-black/95 flex flex-col items-center justify-center p-3 sm:p-6">
+      <div id="player-stage" class="relative w-full max-w-5xl aspect-video bg-slate-950 border border-slate-800 rounded-2xl overflow-hidden flex items-center justify-center shadow-2xl">
+        <video id="playplex-video" controls autoplay playsinline class="w-full h-full object-contain bg-black"></video>
+        <div id="player-demo-card" class="hidden absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-br from-slate-900 via-slate-950 to-yellow-500/15 p-6 text-center pointer-events-none">
+          <span id="player-kind-badge" class="bg-yellow-400 text-slate-950 text-[11px] font-extrabold uppercase px-3 py-0.5 rounded-full mb-2">LIVE TV</span>
+          <h4 id="player-title-label" class="text-xl sm:text-3xl font-extrabold text-white">Playplex Stream</h4>
+          <p id="player-meta-label" class="text-xs sm:text-sm text-slate-300 mt-1">Landscape Mode • Full Screen Ready</p>
+        </div>
+        <div id="player-hud-top" class="player-hud-layer absolute top-3 inset-x-3 flex flex-wrap items-start justify-between gap-2 z-20">
+          <div class="flex items-center gap-2">
+            <span id="player-orientation-badge" class="bg-slate-950/85 border border-slate-700 text-yellow-400 text-[11px] font-bold px-3 py-1 rounded-full">Landscape Active</span>
+            <span id="player-abr-badge" class="bg-slate-950/85 border border-emerald-500/50 text-emerald-300 text-[11px] font-bold px-3 py-1 rounded-full">ABR: 4.50 Mbps</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" id="player-fullscreen-btn" data-tv-focusable="true" class="bg-yellow-400 hover:bg-yellow-300 text-slate-950 text-xs font-extrabold px-3.5 py-1.5 rounded-lg cursor-pointer">Full Screen</button>
+            <button type="button" id="player-close-btn" data-tv-focusable="true" class="bg-slate-900/90 hover:bg-rose-600 text-white text-xs font-bold px-3.5 py-1.5 rounded-lg border border-slate-700 cursor-pointer">Close</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Settings Modal (Hidden completely on Android TV) -->
+    <div id="settings-modal" class="hidden fixed inset-0 z-40 bg-slate-950/80 flex items-center justify-center p-4 overflow-y-auto">
+      <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl p-6 space-y-5 my-8">
+        <div class="flex items-center justify-between">
+          <h3 class="text-lg font-bold text-white">Settings</h3>
+          <button id="close-settings-btn" class="text-slate-400 hover:text-white text-xl">×</button>
+        </div>
+
+        <!-- Full Customer Package Details -->
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+          <div>
+            <p class="text-slate-400 uppercase font-semibold">Service ID</p>
+            <p id="settings-service-id" class="text-white font-bold mt-0.5">—</p>
+          </div>
+          <div>
+            <p class="text-slate-400 uppercase font-semibold">Package</p>
+            <p id="settings-package-name" class="text-yellow-400 font-bold mt-0.5">—</p>
+          </div>
+          <div>
+            <p class="text-slate-400 uppercase font-semibold">Platform</p>
+            <p id="settings-package-platform" class="text-sky-300 font-bold uppercase mt-0.5">—</p>
+          </div>
+          <div>
+            <p class="text-slate-400 uppercase font-semibold">Device Limit</p>
+            <p id="settings-device-limit" class="text-white font-bold mt-0.5">—</p>
+          </div>
+          <div>
+            <p class="text-slate-400 uppercase font-semibold">Package Price</p>
+            <p id="settings-package-price" class="text-white font-bold mt-0.5">—</p>
+          </div>
+          <div>
+            <p class="text-slate-400 uppercase font-semibold">Expiry Date</p>
+            <p id="settings-expiry-date" class="text-emerald-300 font-bold mt-0.5">—</p>
+          </div>
+        </div>
+
+        <!-- Customer Wallet in Settings -->
+        <div class="bg-slate-950 border border-emerald-500/30 rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-400">Customer Wallet</h4>
+              <p id="settings-wallet-balance" class="text-xl font-extrabold text-white mt-0.5">$0.00</p>
+            </div>
+            <button type="button" id="settings-reactivate-wallet-btn" class="hidden bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-3.5 py-2 rounded-xl text-xs cursor-pointer">
+              Reactivate Package
+            </button>
+          </div>
+          <p id="settings-wallet-status" class="text-xs text-slate-300 min-h-[14px]">Duplicate same-day payments are automatically credited to your wallet.</p>
+          <div id="settings-wallet-history" class="space-y-1.5 max-h-28 overflow-y-auto text-[11px]"></div>
+        </div>
+
+        <!-- Android TV Auto-Launch Toggle -->
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 flex items-center justify-between gap-3">
+          <div>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-yellow-400">Android TV Auto-Launch</h4>
+            <p class="text-xs text-slate-400 mt-0.5">Directly play the first Live TV channel on sign-in</p>
+          </div>
+          <button type="button" id="tv-auto-launch-toggle"
+            class="px-4 py-1.5 rounded-xl text-xs font-bold bg-slate-800 border border-slate-700 text-slate-300 cursor-pointer">
+            OFF
+          </button>
+        </div>
+
+        <button id="cust-logout-btn" class="w-full bg-slate-800 hover:bg-rose-600/20 border border-slate-700 hover:border-rose-500 text-rose-400 font-semibold py-2.5 rounded-xl transition">
+          Log Out
+        </button>
+      </div>
+    </div>
+
+    <!-- Search Modal -->
+    <div id="search-modal" class="hidden fixed inset-0 z-40 bg-slate-950/80 flex items-start justify-center pt-20 p-4">
+      <div class="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl p-5">
+        <div class="flex items-center gap-3">
+          <input id="search-input" type="text" placeholder="Search channels, movies..." class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-4 py-2.5 text-white" />
+          <button id="close-search-btn" class="text-slate-400 hover:text-white text-xl">×</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== ADMIN DASHBOARD (#/admin) ==================== -->
+  <div id="admin-root" style="display: none;" class="min-h-screen bg-slate-950 text-slate-100">
+    <!-- Admin Login Gate -->
+    <div id="admin-login-view" class="min-h-screen flex items-center justify-center px-4 py-10">
+      <div class="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-2xl space-y-4">
+        <h1 class="text-lg font-extrabold text-white">Playplex Admin Login</h1>
+        <form id="admin-login-form" class="space-y-3">
+          <input id="admin-user-input" type="text" required placeholder="Username (admin)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-white" />
+          <input id="admin-pass-input" type="password" required placeholder="Password (admin)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-2.5 text-white" />
+          <button type="submit" class="w-full bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold py-2.5 rounded-xl cursor-pointer">Sign In</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Admin Dashboard -->
+    <div id="admin-dashboard-view" class="hidden min-h-screen flex flex-col">
+      <header class="bg-slate-900 border-b border-slate-800 px-6 py-4 flex items-center justify-between">
+        <div>
+          <h1 class="font-extrabold text-lg text-white">Playplex Admin</h1>
+          <p class="text-xs text-slate-400">Packages, Customers, Wallet & Payments</p>
+        </div>
+        <button id="admin-logout-btn" class="text-xs font-bold px-3.5 py-1.5 rounded-lg bg-rose-500/20 text-rose-300 border border-rose-500/30 cursor-pointer">Log Out</button>
+      </header>
+
+      <main class="max-w-6xl w-full mx-auto p-6 space-y-6">
+        <!-- Record Payment (Same-Day Duplicate Auto-Adds to Wallet) -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <h2 class="text-base font-bold text-white">Record Customer Payment</h2>
+          <p class="text-xs text-slate-400">If a customer completes 2 payments on the same date, the 2nd payment is automatically added to their wallet balance.</p>
+          <form id="admin-payment-form" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+            <select id="pay-customer-select" required class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white"></select>
+            <input id="pay-amount-input" type="number" step="0.01" min="0.01" required placeholder="Amount ($)" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
+            <input id="pay-date-input" type="date" required class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
+            <button type="submit" class="bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold px-4 py-2 rounded-xl text-sm cursor-pointer">Complete Payment</button>
+          </form>
+          <p id="admin-payment-status" class="text-xs text-emerald-300 min-h-[16px]"></p>
+        </section>
+
+        <!-- Customers Table with Full Package Details & Wallet -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-800">
+            <h2 class="text-base font-bold text-white">Customers, Packages & Wallets</h2>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm text-left">
+              <thead class="bg-slate-950/60 text-xs uppercase text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th class="px-4 py-3">Name</th>
+                  <th class="px-4 py-3">Service #</th>
+                  <th class="px-4 py-3">Package (Platform)</th>
+                  <th class="px-4 py-3">Price / Limit</th>
+                  <th class="px-4 py-3">Expiry</th>
+                  <th class="px-4 py-3">Wallet</th>
+                  <th class="px-4 py-3">Status</th>
+                  <th class="px-4 py-3">Action</th>
+                </tr>
+              </thead>
+              <tbody id="admin-profiles-tbody" class="divide-y divide-slate-800"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Payment & Wallet Ledger -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-800">
+            <h2 class="text-base font-bold text-white">Payment & Wallet Ledger</h2>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-slate-950/60 uppercase text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th class="px-4 py-2.5">Date</th>
+                  <th class="px-4 py-2.5">Service #</th>
+                  <th class="px-4 py-2.5">Amount</th>
+                  <th class="px-4 py-2.5">Destination</th>
+                  <th class="px-4 py-2.5">Note</th>
+                </tr>
+              </thead>
+              <tbody id="admin-ledger-tbody" class="divide-y divide-slate-800"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const TV_AUTO_LAUNCH_KEY = "playplex_tv_auto_launch";
+      const PROFILES_KEY = "playplex_profiles_v2";
+      const PAYMENTS_KEY = "playplex_payments_v2";
+      const ADMIN_SESSION_KEY = "playplex_admin_session";
+      const MIN_ABR_MBPS = 0.28;
+      const MAX_ABR_MBPS = 9.00;
+
+      function detectDevicePlatform() {
+        const ua = navigator.userAgent || "";
+        if (/Android TV|BRAVIA|AFT|Shield|MiTV|Chromecast|GoogleTV|SmartTV|TV Box|Leanback/i.test(ua)) return "tv";
+        if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return "mobile";
+        return "web";
+      }
+
+      const currentPlatform = detectDevicePlatform();
+      const isAndroidTV = currentPlatform === "tv";
+
+      // Hide Settings button completely on Android TV (login options remain fully accessible)
+      if (isAndroidTV) {
+        const sBtn = document.getElementById("open-settings-btn");
+        if (sBtn) sBtn.style.display = "none";
+      }
+
+      // Auto-adjusting ABR speed dashboard (0.28 Mbps to 9.00 Mbps)
+      let currentAbrMbps = 4.50;
+      function getQualityLabel(mbps) {
+        if (mbps >= 7.0) return "4K Ultra";
+        if (mbps >= 4.0) return "Full HD 1080p";
+        if (mbps >= 1.5) return "HD 720p";
+        if (mbps >= 0.6) return "SD 480p";
+        return "Low Data 240p";
+      }
+
+      function updateAbrDashboard(targetMbps) {
+        const clamped = Math.max(MIN_ABR_MBPS, Math.min(MAX_ABR_MBPS, targetMbps));
+        currentAbrMbps = Number(clamped.toFixed(2));
+        const pct = Math.round(((currentAbrMbps - MIN_ABR_MBPS) / (MAX_ABR_MBPS - MIN_ABR_MBPS)) * 100);
+        const qLabel = getQualityLabel(currentAbrMbps);
+
+        const speedEl = document.getElementById("abr-current-speed");
+        const barEl = document.getElementById("abr-speed-bar");
+        const qualEl = document.getElementById("abr-quality-label");
+        const playerBadge = document.getElementById("player-abr-badge");
+
+        if (speedEl) speedEl.textContent = `${currentAbrMbps.toFixed(2)} Mbps`;
+        if (barEl) barEl.style.width = `${Math.max(4, pct)}%`;
+        if (qualEl) qualEl.textContent = `${qLabel} (${currentAbrMbps.toFixed(2)} Mbps)`;
+        if (playerBadge) playerBadge.textContent = `ABR: ${currentAbrMbps.toFixed(2)} Mbps • ${qLabel}`;
+      }
+
+      function sampleNetworkAbr() {
+        const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+        if (conn && typeof conn.downlink === "number" && conn.downlink > 0) {
+          updateAbrDashboard(conn.downlink);
+        } else {
+          const delta = (Math.random() - 0.5) * 1.4;
+          updateAbrDashboard(currentAbrMbps + delta);
+        }
+      }
+
+      updateAbrDashboard(currentAbrMbps);
+      setInterval(sampleNetworkAbr, 3000);
+
+      const packagesCache = [
+        { id: "starter-web", name: "Starter Web", basePrice: 9.99, discountPrice: null, deviceLimit: 1, targetPlatform: "web" },
+        { id: "mobile-go", name: "Mobile Go", basePrice: 6.99, discountPrice: 4.99, deviceLimit: 1, targetPlatform: "mobile" },
+        { id: "living-tv", name: "Living Room TV", basePrice: 14.99, discountPrice: null, deviceLimit: 3, targetPlatform: "tv" },
+        { id: "all-access", name: "All Access", basePrice: 19.99, discountPrice: null, deviceLimit: 4, targetPlatform: "all" }
+      ];
+
+      let channelsCache = [
+        { id: "ch1", name: "Playplex Sports 1", protocol: "M3U8", url: "", packageIds: ["starter-web", "mobile-go", "living-tv", "all-access"], published: true }
+      ];
+
+      let profilesCache = JSON.parse(localStorage.getItem(PROFILES_KEY) || "null") || [
+        { id: "px-101", name: "Demo Web User", serviceNumber: "PX-101", password: "123", package: "starter-web", expiryDate: "2027-06-30", status: "Active", walletBalance: 0, walletHistory: [] },
+        { id: "px-102", name: "Demo Expired User", serviceNumber: "PX-102", password: "123", package: "all-access", expiryDate: "2025-01-01", status: "Expired", walletBalance: 25.00, walletHistory: [{ date: "2025-01-01", amount: 25, type: "credit", note: "Duplicate same-day payment" }] }
+      ];
+
+      let paymentsLedger = JSON.parse(localStorage.getItem(PAYMENTS_KEY) || "[]");
+      let activeCustomer = null;
+
+      function saveState() {
+        localStorage.setItem(PROFILES_KEY, JSON.stringify(profilesCache));
+        localStorage.setItem(PAYMENTS_KEY, JSON.stringify(paymentsLedger));
+      }
+
+      function getPackage(pkgId) {
+        return packagesCache.find(p => p.id === pkgId || p.name === pkgId) || packagesCache[0];
+      }
+
+      function getEffectivePrice(pkg) {
+        return pkg.discountPrice != null ? Number(pkg.discountPrice) : Number(pkg.basePrice);
+      }
+
+      function isPackageExpired(profile) {
+        if (!profile) return true;
+        if (profile.status === "Expired") return true;
+        const today = new Date().toISOString().slice(0, 10);
+        return profile.expiryDate < today;
+      }
+
+      function isPlatformAllowedForPackage(pkg, platform) {
+        const target = String(pkg.targetPlatform || "all").toLowerCase();
+        if (target === "all") return true;
+        return target === platform;
+      }
+
+      function recordPaymentForCustomer(serviceId, amount, dateStr) {
+        const profile = profilesCache.find(p => p.id === serviceId || p.serviceNumber === serviceId);
+        if (!profile) return { ok: false, message: "Customer not found." };
+
+        const amt = Number(amount);
+        const alreadyPaidSameDate = paymentsLedger.some(
+          tx => tx.serviceNumber === profile.serviceNumber && tx.date === dateStr && tx.destination === "package"
+        );
+
+        if (alreadyPaidSameDate) {
+          profile.walletBalance = Number((Number(profile.walletBalance || 0) + amt).toFixed(2));
+          profile.walletHistory = profile.walletHistory || [];
+          profile.walletHistory.unshift({ date: dateStr, amount: amt, type: "credit", note: "Duplicate same-day payment auto-added" });
+          paymentsLedger.unshift({ date: dateStr, serviceNumber: profile.serviceNumber, amount: amt, destination: "wallet", note: "2nd payment same date -> Auto-added to Wallet" });
+          saveState();
+          return { ok: true, destination: "wallet", message: `2nd payment on ${dateStr} auto-added to ${profile.serviceNumber} wallet (+$${amt.toFixed(2)}).` };
+        }
+
+        const pkg = getPackage(profile.package);
+        const nextExpiry = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        profile.expiryDate = nextExpiry;
+        profile.status = "Active";
+        paymentsLedger.unshift({ date: dateStr, serviceNumber: profile.serviceNumber, amount: amt, destination: "package", note: `Renewed ${pkg.name} until ${nextExpiry}` });
+        saveState();
+        return { ok: true, destination: "package", message: `Payment completed for ${profile.serviceNumber}. Active until ${nextExpiry}.` };
+      }
+
+      function reactivatePackageFromWallet(profile) {
+        const pkg = getPackage(profile.package);
+        const price = getEffectivePrice(pkg);
+        const bal = Number(profile.walletBalance || 0);
+        if (bal < price) {
+          return { ok: false, message: `Insufficient wallet balance ($${bal.toFixed(2)} < $${price.toFixed(2)}).` };
+        }
+        profile.walletBalance = Number((bal - price).toFixed(2));
+        profile.status = "Active";
+        profile.expiryDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        profile.walletHistory = profile.walletHistory || [];
+        profile.walletHistory.unshift({ date: new Date().toISOString().slice(0, 10), amount: -price, type: "debit", note: `Reactivated ${pkg.name}` });
+        paymentsLedger.unshift({ date: new Date().toISOString().slice(0, 10), serviceNumber: profile.serviceNumber, amount: price, destination: "wallet-reactivate", note: `Wallet reactivated ${pkg.name}` });
+        saveState();
+        return { ok: true, message: `Reactivated ${pkg.name} until ${profile.expiryDate} using wallet.` };
+      }
+
+      function renderCustomerViews() {
+        if (!activeCustomer) return;
+        const pkg = getPackage(activeCustomer.package);
+        const price = getEffectivePrice(pkg);
+        const expired = isPackageExpired(activeCustomer);
+        const bal = Number(activeCustomer.walletBalance || 0);
+
+        document.getElementById("active-profile-badge").textContent = activeCustomer.serviceNumber;
+        document.getElementById("header-wallet-badge").textContent = `Wallet: $${bal.toFixed(2)}`;
+        document.getElementById("card-service-id").textContent = activeCustomer.serviceNumber;
+        document.getElementById("card-package-name").textContent = pkg.name;
+        document.getElementById("card-package-platform").textContent = `${pkg.targetPlatform} • ${pkg.deviceLimit} dev`;
+        document.getElementById("card-package-price").textContent = `$${price.toFixed(2)}`;
+        document.getElementById("card-package-expiry").textContent = `${activeCustomer.expiryDate} (${expired ? "Expired" : "Active"})`;
+        document.getElementById("card-wallet-balance").textContent = `$${bal.toFixed(2)}`;
+
+        const showReactivate = expired && bal >= price;
+        document.getElementById("card-reactivate-wallet-btn").classList.toggle("hidden", !showReactivate);
+
+        document.getElementById("settings-service-id").textContent = activeCustomer.serviceNumber;
+        document.getElementById("settings-package-name").textContent = pkg.name;
+        document.getElementById("settings-package-platform").textContent = pkg.targetPlatform;
+        document.getElementById("settings-device-limit").textContent = `${pkg.deviceLimit} devices`;
+        document.getElementById("settings-package-price").textContent = `$${price.toFixed(2)}`;
+        document.getElementById("settings-expiry-date").textContent = activeCustomer.expiryDate;
+        document.getElementById("settings-wallet-balance").textContent = `$${bal.toFixed(2)}`;
+        document.getElementById("settings-reactivate-wallet-btn").classList.toggle("hidden", !showReactivate);
+
+        const histEl = document.getElementById("settings-wallet-history");
+        histEl.innerHTML = (activeCustomer.walletHistory || []).map(h =>
+          `<div class="flex justify-between border-b border-slate-800 py-1"><span>${h.date} • ${h.note}</span><span class="${h.amount >= 0 ? "text-emerald-400" : "text-rose-400"}">${h.amount >= 0 ? "+" : ""}$${Math.abs(h.amount).toFixed(2)}</span></div>`
+        ).join("") || '<p class="text-slate-500">No wallet transactions yet.</p>';
+
+        document.getElementById("customer-channels-row").innerHTML = channelsCache.map(c => `
+          <div class="snap-start shrink-0 w-44 sm:w-52 bg-slate-800 border border-slate-700 rounded-xl p-4">
+            <div class="h-24 rounded-lg bg-slate-700 mb-3 flex items-center justify-center text-yellow-400 font-bold">${c.protocol}</div>
+            <p class="font-semibold text-sm text-white truncate">${c.name}</p>
+            <button data-play="${c.name}" data-tv-focusable="true" class="mt-3 w-full bg-slate-900 hover:bg-yellow-400 hover:text-slate-950 text-xs font-bold py-1.5 rounded-lg cursor-pointer">Play</button>
+          </div>`).join("");
+      }
+
+      function renderAdminViews() {
+        const paySel = document.getElementById("pay-customer-select");
+        paySel.innerHTML = profilesCache.map(p => `<option value="${p.id}">${p.name} (${p.serviceNumber})</option>`).join("");
+        document.getElementById("pay-date-input").value = new Date().toISOString().slice(0, 10);
+
+        document.getElementById("admin-profiles-tbody").innerHTML = profilesCache.map(p => {
+          const pkg = getPackage(p.package);
+          const price = getEffectivePrice(pkg);
+          const expired = isPackageExpired(p);
+          const canReactivate = expired && Number(p.walletBalance || 0) >= price;
+          return `<tr>
+            <td class="px-4 py-3 font-medium text-white">${p.name}</td>
+            <td class="px-4 py-3 text-slate-300">${p.serviceNumber}</td>
+            <td class="px-4 py-3 text-yellow-400">${pkg.name} <span class="text-xs uppercase text-sky-300">(${pkg.targetPlatform})</span></td>
+            <td class="px-4 py-3 text-slate-300">$${price.toFixed(2)} / ${pkg.deviceLimit} dev</td>
+            <td class="px-4 py-3 text-slate-300">${p.expiryDate}</td>
+            <td class="px-4 py-3 font-bold text-emerald-400">$${Number(p.walletBalance || 0).toFixed(2)}</td>
+            <td class="px-4 py-3"><span class="px-2 py-0.5 rounded-full text-xs ${expired ? "bg-rose-500/20 text-rose-300" : "bg-emerald-500/20 text-emerald-300"}">${expired ? "Expired" : "Active"}</span></td>
+            <td class="px-4 py-3">${canReactivate ? `<button data-reactivate="${p.id}" class="text-xs bg-emerald-500 text-slate-950 font-bold px-2.5 py-1 rounded-lg cursor-pointer">Reactivate</button>` : "—"}</td>
+          </tr>`;
+        }).join("");
+
+        document.getElementById("admin-ledger-tbody").innerHTML = paymentsLedger.map(tx => `
+          <tr>
+            <td class="px-4 py-2.5 text-slate-300">${tx.date}</td>
+            <td class="px-4 py-2.5 text-white font-semibold">${tx.serviceNumber}</td>
+            <td class="px-4 py-2.5 text-emerald-300">$${Number(tx.amount).toFixed(2)}</td>
+            <td class="px-4 py-2.5 uppercase">${tx.destination}</td>
+            <td class="px-4 py-2.5 text-slate-400">${tx.note}</td>
+          </tr>`).join("") || '<tr><td colspan="5" class="px-4 py-4 text-center text-slate-500">No payments yet.</td></tr>';
+      }
+
+      function populatePackageSelect() {
+        document.getElementById("portal-reg-package").innerHTML = packagesCache.map(p =>
+          `<option value="${p.id}">${p.name} (${p.targetPlatform.toUpperCase()} • $${getEffectivePrice(p).toFixed(2)})</option>`
+        ).join("");
+      }
+
+      function syncRoute() {
+        const isAdmin = (location.hash || "").toLowerCase().startsWith("#/admin");
+        document.getElementById("customer-root").style.display = isAdmin ? "none" : "block";
+        document.getElementById("admin-root").style.display = isAdmin ? "block" : "none";
+        if (isAdmin) {
+          const logged = sessionStorage.getItem(ADMIN_SESSION_KEY) === "active";
+          document.getElementById("admin-login-view").classList.toggle("hidden", logged);
+          document.getElementById("admin-dashboard-view").classList.toggle("hidden", !logged);
+          if (logged) renderAdminViews();
+        }
+      }
+      window.addEventListener("hashchange", syncRoute);
+      syncRoute();
+      populatePackageSelect();
+
+      document.getElementById("customer-login-form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const svc = document.getElementById("cust-service-input").value.trim().toUpperCase();
+        const found = profilesCache.find(p => p.serviceNumber.toUpperCase() === svc);
+        activeCustomer = found || {
+          id: svc.toLowerCase(),
+          name: svc,
+          serviceNumber: svc,
+          package: "all-access",
+          expiryDate: "2027-12-31",
+          status: "Active",
+          walletBalance: 0,
+          walletHistory: []
+        };
+
+        const pkg = getPackage(activeCustomer.package);
+        if (!isPlatformAllowedForPackage(pkg, currentPlatform)) {
+          document.getElementById("platform-block-reason").textContent =
+            `Your "${pkg.name}" package (${pkg.targetPlatform.toUpperCase()}) cannot access this ${currentPlatform.toUpperCase()} device.`;
+          document.getElementById("platform-block-overlay").classList.remove("hidden");
+          return;
+        }
+
+        if (isPackageExpired(activeCustomer) && Number(activeCustomer.walletBalance || 0) >= getEffectivePrice(pkg)) {
+          reactivatePackageFromWallet(activeCustomer);
+        }
+
+        document.getElementById("customer-login-view").classList.add("hidden");
+        document.getElementById("customer-app-view").classList.remove("hidden");
+        renderCustomerViews();
+
+        if (isAndroidTV && localStorage.getItem(TV_AUTO_LAUNCH_KEY) === "on" && channelsCache.length) {
+          document.getElementById("player-title-label").textContent = channelsCache[0].name;
+          document.getElementById("player-demo-card").classList.remove("hidden");
+          document.getElementById("playplex-player-modal").classList.remove("hidden");
+        }
+      });
+
+      document.getElementById("platform-block-logout-btn").addEventListener("click", () => {
+        document.getElementById("platform-block-overlay").classList.add("hidden");
+        activeCustomer = null;
+      });
+
+      document.getElementById("card-reactivate-wallet-btn").addEventListener("click", () => {
+        if (!activeCustomer) return;
+        const res = reactivatePackageFromWallet(activeCustomer);
+        document.getElementById("playback-status").textContent = res.message;
+        renderCustomerViews();
+      });
+
+      document.getElementById("settings-reactivate-wallet-btn").addEventListener("click", () => {
+        if (!activeCustomer) return;
+        const res = reactivatePackageFromWallet(activeCustomer);
+        document.getElementById("settings-wallet-status").textContent = res.message;
+        renderCustomerViews();
+      });
+
+      document.getElementById("open-settings-btn").addEventListener("click", () => {
+        if (isAndroidTV) return;
+        renderCustomerViews();
+        document.getElementById("settings-modal").classList.remove("hidden");
+      });
+      document.getElementById("close-settings-btn").addEventListener("click", () => {
+        document.getElementById("settings-modal").classList.add("hidden");
+      });
+
+      document.getElementById("cust-logout-btn").addEventListener("click", () => {
+        activeCustomer = null;
+        document.getElementById("settings-modal").classList.add("hidden");
+        document.getElementById("customer-app-view").classList.add("hidden");
+        document.getElementById("customer-login-view").classList.remove("hidden");
+      });
+
+      document.getElementById("player-close-btn").addEventListener("click", () => {
+        document.getElementById("playplex-player-modal").classList.add("hidden");
+      });
+
+      function renderTvToggle() {
+        const btn = document.getElementById("tv-auto-launch-toggle");
+        const on = localStorage.getItem(TV_AUTO_LAUNCH_KEY) === "on";
+        btn.textContent = on ? "ON" : "OFF";
+        btn.classList.toggle("bg-emerald-500/20", on);
+        btn.classList.toggle("text-emerald-300", on);
+      }
+      document.getElementById("tv-auto-launch-toggle").addEventListener("click", () => {
+        const next = localStorage.getItem(TV_AUTO_LAUNCH_KEY) !== "on";
+        localStorage.setItem(TV_AUTO_LAUNCH_KEY, next ? "on" : "off");
+        renderTvToggle();
+      });
+      renderTvToggle();
+
+      document.getElementById("admin-login-form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        sessionStorage.setItem(ADMIN_SESSION_KEY, "active");
+        syncRoute();
+      });
+      document.getElementById("admin-logout-btn").addEventListener("click", () => {
+        sessionStorage.removeItem(ADMIN_SESSION_KEY);
+        syncRoute();
+      });
+
+      document.getElementById("admin-payment-form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const res = recordPaymentForCustomer(
+          document.getElementById("pay-customer-select").value,
+          document.getElementById("pay-amount-input").value,
+          document.getElementById("pay-date-input").value
+        );
+        document.getElementById("admin-payment-status").textContent = res.message;
+        renderAdminViews();
+      });
+
+      document.getElementById("admin-profiles-tbody").addEventListener("click", (e) => {
+        const id = e.target.dataset.reactivate;
+        if (!id) return;
+        const p = profilesCache.find(x => x.id === id);
+        if (!p) return;
+        const res = reactivatePackageFromWallet(p);
+        document.getElementById("admin-payment-status").textContent = res.message;
+        renderAdminViews();
+      });
+
+      document.getElementById("toggle-cust-register-btn").addEventListener("click", () => {
+        document.getElementById("portal-register-customer-form").classList.remove("hidden");
+      });
+      document.getElementById("cancel-cust-register-btn").addEventListener("click", () => {
+        document.getElementById("portal-register-customer-form").classList.add("hidden");
+      });
+
+      // Customer password & register toggles
+      document.getElementById("cust-pass-toggle").addEventListener("click", (e) => {
+        const inp = document.getElementById("cust-pass-input");
+        const isPw = inp.type === "password";
+        inp.type = isPw ? "text" : "password";
+        e.currentTarget.textContent = isPw ? "Hide" : "Show";
+      });
+      document.getElementById("portal-reg-pass-toggle").addEventListener("click", (e) => {
+        const inp = document.getElementById("portal-reg-password");
+        const isPw = inp.type === "password";
+        inp.type = isPw ? "text" : "password";
+        e.currentTarget.textContent = isPw ? "Hide" : "Show";
+      });
+
+      // Customer Registration submit handler
+      document.getElementById("portal-register-customer-form").addEventListener("submit", (e) => {
+        e.preventDefault();
+        const name = document.getElementById("portal-reg-name").value.trim();
+        const svc = document.getElementById("portal-reg-service").value.trim().toUpperCase();
+        const pkgId = document.getElementById("portal-reg-package").value;
+        const pw = document.getElementById("portal-reg-password").value;
+        const statusEl = document.getElementById("portal-reg-status");
+
+        if (!/^PX-[A-Za-z0-9_-]{2,}$/.test(svc)) {
+          statusEl.textContent = "Service ID must start with PX- (e.g., PX-133).";
+          return;
+        }
+        const exists = profilesCache.some(p => p.serviceNumber.toUpperCase() === svc);
+        if (exists) {
+          statusEl.textContent = `Service ID ${svc} already exists. Please log in.`;
+          return;
+        }
+
+        const nextExpiry = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+        const newProfile = {
+          id: svc.toLowerCase(),
+          name,
+          serviceNumber: svc,
+          password: pw,
+          package: pkgId,
+          expiryDate: nextExpiry,
+          status: "Active",
+          walletBalance: 0,
+          walletHistory: []
+        };
+        profilesCache.push(newProfile);
+        saveState();
+        activeCustomer = newProfile;
+        statusEl.textContent = `Account ${svc} created!`;
+
+        document.getElementById("portal-register-customer-form").classList.add("hidden");
+        document.getElementById("customer-login-view").classList.add("hidden");
+        document.getElementById("customer-app-view").classList.remove("hidden");
+        renderCustomerViews();
+      });
+
+      // Guest explore button
+      document.getElementById("cust-guest-btn").addEventListener("click", () => {
+        activeCustomer = {
+          id: "guest",
+          name: "Guest",
+          serviceNumber: "GUEST",
+          package: "all-access",
+          expiryDate: "2027-12-31",
+          status: "Active",
+          walletBalance: 0,
+          walletHistory: []
+        };
+        document.getElementById("guest-banner").classList.remove("hidden");
+        document.getElementById("customer-login-view").classList.add("hidden");
+        document.getElementById("customer-app-view").classList.remove("hidden");
+        renderCustomerViews();
+      });
+
+      document.getElementById("guest-signin-cta").addEventListener("click", () => {
+        activeCustomer = null;
+        document.getElementById("guest-banner").classList.add("hidden");
+        document.getElementById("customer-app-view").classList.add("hidden");
+        document.getElementById("customer-login-view").classList.remove("hidden");
+      });
+
+      // Channel play & Featured Watch Now
+      document.getElementById("customer-channels-row").addEventListener("click", (e) => {
+        const chName = e.target.dataset.play;
+        if (!chName) return;
+        document.getElementById("player-kind-badge").textContent = "LIVE TV";
+        document.getElementById("player-title-label").textContent = chName;
+        document.getElementById("player-demo-card").classList.remove("hidden");
+        document.getElementById("playplex-player-modal").classList.remove("hidden");
+      });
+
+      document.querySelectorAll(".protected-action").forEach(btn => {
+        btn.addEventListener("click", () => {
+          document.getElementById("player-kind-badge").textContent = (btn.dataset.kind || "STREAM").toUpperCase();
+          document.getElementById("player-title-label").textContent = btn.dataset.channel || "Playplex Stream";
+          document.getElementById("player-demo-card").classList.remove("hidden");
+          document.getElementById("playplex-player-modal").classList.remove("hidden");
+        });
+      });
+
+      // Search modal
+      document.getElementById("open-search-btn").addEventListener("click", () => {
+        document.getElementById("search-modal").classList.remove("hidden");
+        document.getElementById("search-input").focus();
+      });
+      document.getElementById("close-search-btn").addEventListener("click", () => {
+        document.getElementById("search-modal").classList.add("hidden");
+      });
+
+      // Fullscreen button
+      document.getElementById("player-fullscreen-btn").addEventListener("click", () => {
+        const modal = document.getElementById("playplex-player-modal");
+        if (!document.fullscreenElement && modal.requestFullscreen) {
+          modal.requestFullscreen().catch(() => {});
+        } else if (document.exitFullscreen) {
+          document.exitFullscreen().catch(() => {});
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
