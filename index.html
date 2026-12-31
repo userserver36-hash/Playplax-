@@ -953,6 +953,9 @@
     </div>
   </div>
 
+  <!-- Firebase JS SDK (Compat for static HTML / GitHub Pages) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <script>
     (function () {
       const TV_AUTO_LAUNCH_KEY = "playplex_tv_auto_launch";
@@ -1061,6 +1064,82 @@
         broadcastSync("SESSION_INVALIDATED", { serviceNumber: profile.serviceNumber, reason: reason || "Session cleared by admin." });
       }
 
+      // Firebase Configuration & Live Firestore Sync
+      const firebaseConfig = {
+        apiKey: "AIzaSyCusaJcKnYj8grweUVqkHxD4FzSy37ciE4",
+        authDomain: "playplax-3ea28.firebaseapp.com",
+        projectId: "playplax-3ea28",
+        storageBucket: "playplax-3ea28.firebasestorage.app",
+        messagingSenderId: "669557086590",
+        appId: "1:669557086590:web:5723917d9e2b65c107fb2f",
+        measurementId: "G-20KJG1QJQP"
+      };
+
+      let firebaseDb = null;
+      let firebaseReady = false;
+      function initFirebaseSync() {
+        try {
+          if (window.firebase && firebase.apps && !firebase.apps.length) {
+            firebase.initializeApp(firebaseConfig);
+          }
+          if (window.firebase && typeof firebase.firestore === "function") {
+            firebaseDb = firebase.firestore();
+            firebaseReady = true;
+            const statusEl = document.getElementById("admin-sync-status");
+            if (statusEl) statusEl.textContent = "Sync: Firebase Live";
+            listenFirebaseSync();
+          }
+        } catch (err) {
+          console.warn("Firebase init skipped (using localStorage fallback):", err);
+        }
+      }
+
+      function pushStateToFirebase() {
+        if (!firebaseReady || !firebaseDb) return;
+        try {
+          firebaseDb.collection("playplex_state").doc("main").set({
+            packagesCache,
+            channelsCache,
+            moviesCache,
+            profilesCache,
+            paymentsLedger,
+            maintenanceConfig,
+            resellersCache,
+            networkConfig,
+            multiIpEndpoints,
+            updatedAt: Date.now()
+          }, { merge: true }).catch(() => {});
+        } catch (_) {}
+      }
+
+      function listenFirebaseSync() {
+        if (!firebaseReady || !firebaseDb) return;
+        try {
+          firebaseDb.collection("playplex_state").doc("main").onSnapshot((doc) => {
+            if (!doc.exists) return;
+            const data = doc.data() || {};
+            if (Array.isArray(data.packagesCache)) packagesCache = data.packagesCache;
+            if (Array.isArray(data.channelsCache)) channelsCache = data.channelsCache;
+            if (Array.isArray(data.moviesCache)) moviesCache = data.moviesCache;
+            if (Array.isArray(data.profilesCache)) profilesCache = data.profilesCache;
+            if (Array.isArray(data.paymentsLedger)) paymentsLedger = data.paymentsLedger;
+            if (data.maintenanceConfig) maintenanceConfig = data.maintenanceConfig;
+            if (Array.isArray(data.resellersCache)) resellersCache = data.resellersCache;
+            if (data.networkConfig) networkConfig = data.networkConfig;
+            if (Array.isArray(data.multiIpEndpoints)) multiIpEndpoints = data.multiIpEndpoints;
+            saveState(true);
+            applyMaintenanceState();
+            populatePackageSelect();
+            if (activeCustomer && activeCustomer.serviceNumber !== "GUEST") {
+              const latest = profilesCache.find(p => p.serviceNumber === activeCustomer.serviceNumber);
+              if (latest) activeCustomer = latest;
+              renderCustomerViews();
+            }
+            if (isAdminRoute()) renderAdminViews();
+          });
+        } catch (_) {}
+      }
+
       function saveState(skipBroadcast) {
         localStorage.setItem(PACKAGES_KEY, JSON.stringify(packagesCache));
         localStorage.setItem(CHANNELS_KEY, JSON.stringify(channelsCache));
@@ -1071,7 +1150,10 @@
         localStorage.setItem(RESELLERS_KEY, JSON.stringify(resellersCache));
         localStorage.setItem(NETWORK_KEY, JSON.stringify(networkConfig));
         localStorage.setItem(MULTI_IP_KEY, JSON.stringify(multiIpEndpoints));
-        if (!skipBroadcast) broadcastSync();
+        if (!skipBroadcast) {
+          broadcastSync();
+          pushStateToFirebase();
+        }
       }
 
       function applyMaintenanceState() {
@@ -1672,6 +1754,7 @@
       window.addEventListener("hashchange", syncRoute);
       window.addEventListener("popstate", syncRoute);
       window.addEventListener("DOMContentLoaded", syncRoute);
+      initFirebaseSync();
       syncRoute();
       populatePackageSelect();
 
