@@ -949,12 +949,12 @@
             <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3.5 space-y-2">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p class="text-xs font-bold text-yellow-400">Import Local Playlist (.m3u / .m3u8)</p>
+                  <p class="text-xs font-bold text-yellow-400">Import Local Playlist (.m3u / .m3u8 / .json / .txt)</p>
                   <p class="text-[11px] text-slate-400">Adds new channels as unpublished; keeps existing channels, logos, URLs, and published status untouched.</p>
                 </div>
                 <label class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-white cursor-pointer">
                   Choose Playlist File
-                  <input id="ch-playlist-file-input" type="file" accept=".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl,text/plain" class="hidden" />
+                  <input id="ch-playlist-file-input" type="file" accept=".m3u,.m3u8,.json,.txt,audio/x-mpegurl,application/vnd.apple.mpegurl,application/json,text/plain" class="hidden" />
                 </label>
               </div>
               <p id="ch-playlist-import-status" class="text-xs text-emerald-300 min-h-[14px]"></p>
@@ -1667,6 +1667,7 @@
           <div class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 gap-2">
             <span><strong class="text-white">${c.name}</strong> <span class="text-slate-400">(${c.logo || "M3U8"} • ${c.published === false ? "Draft" : "Published"})</span></span>
             <div class="flex items-center gap-3">
+              <button data-toggle-pub-ch="${c.id}" class="${c.published === false ? "text-emerald-400" : "text-amber-300"} font-semibold hover:underline cursor-pointer">${c.published === false ? "Publish" : "Unpublish"}</button>
               <button data-edit-ch="${c.id}" class="text-yellow-400 hover:underline cursor-pointer">Edit</button>
               <button data-del-ch="${c.id}" class="text-rose-400 hover:underline cursor-pointer">Remove</button>
             </div>
@@ -2682,7 +2683,22 @@
           if (!file) return;
           try {
             const text = await file.text();
-            const parsed = parseM3uPlaylistEntries(text);
+            let parsed = [];
+            if (/\.json$/i.test(file.name) || text.trim().startsWith("[")) {
+              try {
+                const arr = JSON.parse(text);
+                if (Array.isArray(arr)) {
+                  parsed = arr
+                    .filter(item => item && (item.url || item.streamUrl || item.link))
+                    .map((item, idx) => ({
+                      name: String(item.name || item.title || `Channel ${idx + 1}`).trim(),
+                      logo: String(item.logo || item.badge || "M3U").trim(),
+                      url: String(item.url || item.streamUrl || item.link).trim()
+                    }));
+                }
+              } catch (_) {}
+            }
+            if (!parsed.length) parsed = parseM3uPlaylistEntries(text);
             if (!parsed.length) {
               if (statusEl) statusEl.textContent = "No valid stream entries found in playlist.";
               e.target.value = "";
@@ -2731,6 +2747,16 @@
       }
 
       document.getElementById("admin-channels-list").addEventListener("click", (e) => {
+        const pubId = e.target.dataset.togglePubCh;
+        if (pubId) {
+          const idx = channelsCache.findIndex(c => c.id === pubId);
+          if (idx >= 0) {
+            channelsCache[idx].published = channelsCache[idx].published === false ? true : false;
+            saveState();
+            renderAdminViews();
+          }
+          return;
+        }
         const id = e.target.dataset.delCh;
         if (!id) return;
         channelsCache = channelsCache.filter(c => c.id !== id);
