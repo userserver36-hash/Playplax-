@@ -952,10 +952,15 @@
                   <p class="text-xs font-bold text-yellow-400">Import Local Playlist (.m3u / .m3u8 / .json / .txt)</p>
                   <p class="text-[11px] text-slate-400">Adds new channels as unpublished; keeps existing channels, logos, URLs, and published status untouched.</p>
                 </div>
-                <label class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-white cursor-pointer">
-                  Choose Playlist File
-                  <input id="ch-playlist-file-input" type="file" accept=".m3u,.m3u8,.json,.txt,audio/x-mpegurl,application/vnd.apple.mpegurl,application/json,text/plain" class="hidden" />
-                </label>
+                <div class="flex flex-wrap items-center gap-2">
+                  <label class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-white cursor-pointer">
+                    Choose Playlist File
+                    <input id="ch-playlist-file-input" type="file" accept=".m3u,.m3u8,.json,.txt,audio/x-mpegurl,application/vnd.apple.mpegurl,application/json,text/plain" class="hidden" />
+                  </label>
+                  <button type="button" id="ch-delete-all-btn" class="px-3.5 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-xs font-bold text-rose-300 cursor-pointer">
+                    Delete All Channels
+                  </button>
+                </div>
               </div>
               <p id="ch-playlist-import-status" class="text-xs text-emerald-300 min-h-[14px]"></p>
             </div>
@@ -2743,6 +2748,19 @@
             if (statusEl) statusEl.textContent = "Could not read playlist file.";
           }
           e.target.value = "";
+        });
+      }
+
+      const delAllChBtn = document.getElementById("ch-delete-all-btn");
+      if (delAllChBtn) {
+        delAllChBtn.addEventListener("click", () => {
+          if (!channelsCache.length) return;
+          if (!confirm(`Delete all ${channelsCache.length} channel(s)? This cannot be undone.`)) return;
+          channelsCache = [];
+          saveState();
+          renderAdminViews();
+          const statusEl = document.getElementById("ch-playlist-import-status");
+          if (statusEl) statusEl.textContent = "All channels deleted.";
         });
       }
 
