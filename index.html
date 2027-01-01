@@ -939,7 +939,13 @@
               <input id="ch-edit-id" type="hidden" />
               <input id="ch-name-input" type="text" required placeholder="Channel Name" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
               <input id="ch-url-input" type="text" placeholder="Stream URL (M3U8 / HLS)" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
-              <input id="ch-logo-input" type="text" placeholder="Logo Badge (e.g., SP1)" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white" />
+              <div class="flex flex-col gap-1.5 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2">
+                <input id="ch-logo-input" type="text" placeholder="Logo URL or Badge (e.g., SP1)" class="bg-transparent text-white text-xs focus:outline-none" />
+                <label class="flex items-center justify-between gap-2 text-[11px] text-slate-400 cursor-pointer">
+                  <span id="ch-logo-file-label" class="truncate">Upload Logo Image (localStorage)</span>
+                  <input id="ch-logo-file-input" type="file" accept="image/*" class="hidden" />
+                </label>
+              </div>
               <label class="flex items-center gap-2 text-xs text-slate-300 px-2">
                 <input id="ch-published-input" type="checkbox" checked />
                 Published
@@ -1167,6 +1173,7 @@
       const NETWORK_KEY = "playplex_network_v3";
       const MULTI_IP_KEY = "playplex_multi_ip_v3";
       const LIVETV_AUTOSTART_KEY = "playplex_livetv_autostart";
+      const CHANNEL_LOGOS_KEY = "playplex_channel_logos_v1";
       const PLAYER_RATIO_KEY = "playplex_player_ratio_v1";
       const PLAYER_FIT_KEY = "playplex_player_fit_v1";
       const PLAYER_RATIO_VALUES = {
@@ -1361,6 +1368,52 @@
           broadcastSync();
           pushStateToFirebase();
         }
+      }
+
+      function getChannelLogosMap() {
+        try {
+          return JSON.parse(localStorage.getItem(CHANNEL_LOGOS_KEY) || "{}") || {};
+        } catch (_) {
+          return {};
+        }
+      }
+
+      function setChannelLogoInStorage(channelId, logoValue) {
+        if (!channelId) return;
+        const map = getChannelLogosMap();
+        if (logoValue) {
+          map[channelId] = logoValue;
+        } else {
+          delete map[channelId];
+        }
+        try {
+          localStorage.setItem(CHANNEL_LOGOS_KEY, JSON.stringify(map));
+        } catch (_) {}
+      }
+
+      function resolveChannelLogo(channel) {
+        const map = getChannelLogosMap();
+        const stored = channel && channel.id ? map[channel.id] : "";
+        const raw = stored || (channel && channel.logo) || "";
+        const isImage = /^(data:image\/|https?:\/\/|blob:|\/|\.\/)/i.test(raw) && !/^[A-Z0-9]{1,5}$/i.test(raw);
+        return { raw, isImage };
+      }
+
+      function renderChannelLogoHtml(channel, sizeClass) {
+        const { raw, isImage } = resolveChannelLogo(channel);
+        if (isImage) {
+          return `<img src="${raw}" alt="${channel.name}" class="${sizeClass || "max-h-full max-w-full object-contain"} rounded" />`;
+        }
+        return `<span>${raw || channel.protocol || "TV"}</span>`;
+      }
+
+      function readFileAsDataUrl(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ""));
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
       }
 
       function applyMaintenanceState() {
@@ -1558,7 +1611,7 @@
         const visibleChannels = channelsCache.filter(c => c.published !== false && allowedChannelIds.includes(c.id));
         document.getElementById("customer-channels-row").innerHTML = (visibleChannels.length ? visibleChannels : []).map(c => `
           <div class="snap-start shrink-0 w-44 sm:w-52 bg-slate-800 border border-slate-700 rounded-xl p-4">
-            <div class="h-24 rounded-lg bg-slate-700 mb-3 flex items-center justify-center text-yellow-400 font-bold">${c.logo || c.protocol}</div>
+            <div class="h-24 rounded-lg bg-slate-700 mb-3 p-2 flex items-center justify-center text-yellow-400 font-bold overflow-hidden">${renderChannelLogoHtml(c, "max-h-20 max-w-full object-contain")}</div>
             <p class="font-semibold text-sm text-white truncate">${c.name}</p>
             <button data-play="${c.name}" data-kind="LIVE TV" data-url="${c.url || ""}" data-tv-focusable="true" class="mt-3 w-full bg-slate-900 hover:bg-yellow-400 hover:text-slate-950 text-xs font-bold py-1.5 rounded-lg cursor-pointer">Play</button>
           </div>`).join("") || '<p class="text-xs text-slate-400 py-3">No channels assigned to your active package.</p>';
@@ -1670,7 +1723,10 @@
         // Edit buttons in lists
         document.getElementById("admin-channels-list").innerHTML = channelsCache.map(c => `
           <div class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 gap-2">
-            <span><strong class="text-white">${c.name}</strong> <span class="text-slate-400">(${c.logo || "M3U8"} • ${c.published === false ? "Draft" : "Published"})</span></span>
+            <span class="flex items-center gap-2.5 min-w-0">
+              <span class="w-10 h-8 rounded bg-slate-900 border border-slate-700 flex items-center justify-center text-[10px] font-bold text-yellow-400 overflow-hidden shrink-0">${renderChannelLogoHtml(c, "max-h-7 max-w-9 object-contain")}</span>
+              <span class="truncate"><strong class="text-white">${c.name}</strong> <span class="text-slate-400">(${c.published === false ? "Draft" : "Published"})</span></span>
+            </span>
             <div class="flex items-center gap-3">
               <button data-toggle-pub-ch="${c.id}" class="${c.published === false ? "text-emerald-400" : "text-amber-300"} font-semibold hover:underline cursor-pointer">${c.published === false ? "Publish" : "Unpublish"}</button>
               <button data-edit-ch="${c.id}" class="text-yellow-400 hover:underline cursor-pointer">Edit</button>
@@ -2628,19 +2684,42 @@
         e.target.reset();
       });
 
+      let pendingChannelLogoDataUrl = "";
+      const chLogoFileInput = document.getElementById("ch-logo-file-input");
+      if (chLogoFileInput) {
+        chLogoFileInput.addEventListener("change", async (e) => {
+          const file = e.target.files && e.target.files[0];
+          const lbl = document.getElementById("ch-logo-file-label");
+          if (!file) return;
+          try {
+            pendingChannelLogoDataUrl = await readFileAsDataUrl(file);
+            if (lbl) lbl.textContent = file.name;
+          } catch (_) {
+            pendingChannelLogoDataUrl = "";
+          }
+        });
+      }
+
       document.getElementById("admin-channel-form").addEventListener("submit", (e) => {
         e.preventDefault();
         const name = document.getElementById("ch-name-input").value.trim();
         const url = document.getElementById("ch-url-input").value.trim();
-        const logo = document.getElementById("ch-logo-input").value.trim() || "TV";
+        const typedLogo = document.getElementById("ch-logo-input").value.trim();
         const chEditId = document.getElementById("ch-edit-id").value;
         const published = document.getElementById("ch-published-input").checked;
+        const existingCh = chEditId ? channelsCache.find(c => c.id === chEditId) : null;
+        const logo = pendingChannelLogoDataUrl || typedLogo || (existingCh && existingCh.logo) || "TV";
+        const channelId = chEditId || ("ch-" + Date.now());
         if (chEditId) {
           const idx = channelsCache.findIndex(c => c.id === chEditId);
           if (idx >= 0) channelsCache[idx] = { ...channelsCache[idx], name, url, logo, published };
         } else {
-          channelsCache.push({ id: "ch-" + Date.now(), name, protocol: "M3U8", url, logo, published });
+          channelsCache.push({ id: channelId, name, protocol: "M3U8", url, logo, published });
         }
+        setChannelLogoInStorage(channelId, logo);
+        pendingChannelLogoDataUrl = "";
+        const lbl = document.getElementById("ch-logo-file-label");
+        if (lbl) lbl.textContent = "Upload Logo Image (localStorage)";
         document.getElementById("ch-edit-id").value = "";
         document.getElementById("ch-form-heading").textContent = "Live TV — Add Channel";
         document.getElementById("ch-submit-btn").textContent = "Add Channel";
@@ -2757,6 +2836,7 @@
           if (!channelsCache.length) return;
           if (!confirm(`Delete all ${channelsCache.length} channel(s)? This cannot be undone.`)) return;
           channelsCache = [];
+          try { localStorage.removeItem(CHANNEL_LOGOS_KEY); } catch (_) {}
           saveState();
           renderAdminViews();
           const statusEl = document.getElementById("ch-playlist-import-status");
@@ -2778,6 +2858,7 @@
         const id = e.target.dataset.delCh;
         if (!id) return;
         channelsCache = channelsCache.filter(c => c.id !== id);
+        setChannelLogoInStorage(id, "");
         saveState();
         renderAdminViews();
       });
@@ -3055,7 +3136,11 @@
           document.getElementById("ch-edit-id").value = ch.id;
           document.getElementById("ch-name-input").value = ch.name;
           document.getElementById("ch-url-input").value = ch.url || "";
-          document.getElementById("ch-logo-input").value = ch.logo || "";
+          const resolvedEditLogo = resolveChannelLogo(ch);
+          pendingChannelLogoDataUrl = resolvedEditLogo.isImage ? resolvedEditLogo.raw : "";
+          document.getElementById("ch-logo-input").value = resolvedEditLogo.isImage ? "" : (ch.logo || "");
+          const lbl = document.getElementById("ch-logo-file-label");
+          if (lbl) lbl.textContent = resolvedEditLogo.isImage ? "Saved image in localStorage" : "Upload Logo Image (localStorage)";
           document.getElementById("ch-published-input").checked = ch.published !== false;
           document.getElementById("ch-form-heading").textContent = `Live TV — Editing ${ch.name}`;
           document.getElementById("ch-submit-btn").textContent = "Update Channel";
