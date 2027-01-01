@@ -2735,24 +2735,45 @@
         let pendingMeta = null;
 
         for (let i = 0; i < lines.length; i++) {
-          const line = lines[i].trim();
-          if (!line) continue;
+          const rawLine = lines[i].trim();
+          if (!rawLine) continue;
+          const line = rawLine.replace(/^EXTINF:/i, "#EXTINF:");
           if (line.startsWith("#EXTINF:")) {
             const logoMatch = line.match(/tvg-logo=["']([^"']+)["']/i);
             const nameMatch = line.match(/tvg-name=["']([^"']+)["']/i);
+            const chnoMatch = line.match(/tvg-chno=["']([^"']+)["']/i);
+            const groupMatch = line.match(/group-title=["']([^"']+)["']/i);
             const commaIdx = line.indexOf(",");
             const title = (commaIdx >= 0 ? line.slice(commaIdx + 1).trim() : "") || (nameMatch ? nameMatch[1].trim() : "");
             pendingMeta = {
               name: title || "Imported Channel",
-              logo: logoMatch ? logoMatch[1].trim() : "M3U"
+              logo: logoMatch ? logoMatch[1].trim() : "M3U",
+              chno: chnoMatch ? chnoMatch[1].trim() : "",
+              group: groupMatch ? groupMatch[1].trim() : "",
+              userAgent: "",
+              referrer: ""
             };
             continue;
           }
+          if (/^#EXTVLCOPT:/i.test(line)) {
+            if (pendingMeta) {
+              const uaMatch = line.match(/http-user-agent=(.+)$/i);
+              const refMatch = line.match(/http-referrer=(.+)$/i);
+              if (uaMatch) pendingMeta.userAgent = uaMatch[1].trim();
+              if (refMatch) pendingMeta.referrer = refMatch[1].trim();
+            }
+            continue;
+          }
           if (line.startsWith("#")) continue;
+          const cleanUrl = line.split(/\s+/)[0].trim();
           entries.push({
             name: (pendingMeta && pendingMeta.name) || `Channel ${entries.length + 1}`,
             logo: (pendingMeta && pendingMeta.logo) || "M3U",
-            url: line
+            chno: (pendingMeta && pendingMeta.chno) || "",
+            group: (pendingMeta && pendingMeta.group) || "",
+            userAgent: (pendingMeta && pendingMeta.userAgent) || "",
+            referrer: (pendingMeta && pendingMeta.referrer) || "",
+            url: cleanUrl
           });
           pendingMeta = null;
         }
@@ -2806,14 +2827,20 @@
                 return;
               }
               const isHls = /\.m3u8($|\?)/i.test(normUrl);
+              const impId = `ch-imp-${Date.now()}-${idx}`;
               channelsCache.push({
-                id: `ch-imp-${Date.now()}-${idx}`,
+                id: impId,
                 name: entry.name,
+                chno: entry.chno || "",
+                group: entry.group || "",
+                userAgent: entry.userAgent || "",
+                referrer: entry.referrer || "",
                 protocol: isHls ? "M3U8" : "M3U",
                 url: normUrl,
                 logo: entry.logo || "M3U",
                 published: false
               });
+              if (entry.logo) setChannelLogoInStorage(impId, entry.logo);
               existingUrls.add(normUrl);
               addedCount += 1;
             });
