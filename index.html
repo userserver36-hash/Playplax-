@@ -878,6 +878,37 @@
                 <p id="telemetry-error" class="text-rose-300 font-semibold mt-1 truncate">None</p>
               </div>
             </div>
+            <div class="mt-3 bg-slate-950 border border-slate-800 rounded-xl overflow-hidden">
+              <div class="px-3 py-2 border-b border-slate-800 flex items-center justify-between">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-yellow-400">Active User Sessions</p>
+                <span id="telemetry-active-count" class="text-[11px] text-slate-400">0 active</span>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-[11px] text-left">
+                  <thead class="bg-slate-900/80 text-slate-400 uppercase">
+                    <tr>
+                      <th class="px-3 py-2">User</th>
+                      <th class="px-3 py-2">Active Stream</th>
+                      <th class="px-3 py-2">Progress / Live</th>
+                      <th class="px-3 py-2">Buffering &amp; Speed</th>
+                      <th class="px-3 py-2">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="telemetry-users-tbody" class="divide-y divide-slate-800">
+                    <tr><td colspan="5" class="px-3 py-3 text-center text-slate-500">No active playback sessions.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="mt-3 bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-1.5">
+              <div class="flex items-center justify-between">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-rose-400">Persistent Playback Error Logs</p>
+                <span id="telemetry-error-count" class="text-[11px] text-slate-400">0 logged</span>
+              </div>
+              <div id="telemetry-error-logs" class="space-y-1 max-h-32 overflow-y-auto text-[11px] text-slate-300">
+                <p class="text-slate-500">No playback errors recorded.</p>
+              </div>
+            </div>
           </section>
 
           <section class="stats-flex-grid text-xs">
@@ -1231,6 +1262,7 @@
       const PLAYER_RATIO_KEY = "playplex_player_ratio_v1";
       const PLAYER_FIT_KEY = "playplex_player_fit_v1";
       const TELEMETRY_KEY = "playplex_player_telemetry_v1";
+      const ERROR_LOGS_KEY = "playplex_error_logs_v1";
       const PLAYER_RATIO_VALUES = {
         "auto": null,
         "32:9": 32 / 9,
@@ -1405,6 +1437,12 @@
               renderCustomerViews();
             }
             if (isAdminRoute()) renderAdminViews();
+          });
+          firebaseDb.collection("playplex_state").doc("telemetry").onSnapshot((doc) => {
+            if (!doc.exists) return;
+            const tData = doc.data() || {};
+            try { localStorage.setItem(TELEMETRY_KEY, JSON.stringify(tData)); } catch (_) {}
+            if (isAdminRoute()) renderTelemetryDashboard();
           });
         } catch (_) {}
       }
@@ -2116,22 +2154,126 @@
         return videoEl.duration === Infinity || Number.isNaN(videoEl.duration);
       }
 
+      function getActiveTelemetryUser() {
+        if (activeCustomer && activeCustomer.serviceNumber) {
+          return {
+            userId: String(activeCustomer.serviceNumber).toUpperCase(),
+            username: activeCustomer.name || activeCustomer.serviceNumber
+          };
+        }
+        return { userId: "GUEST", username: "Guest" };
+      }
+
+      function readErrorLogs() {
+        try {
+          const arr = JSON.parse(localStorage.getItem(ERROR_LOGS_KEY) || "[]");
+          return Array.isArray(arr) ? arr : [];
+        } catch (_) {
+          return [];
+        }
+      }
+
+      function appendPersistentErrorLog(userId, username, title, message) {
+        if (!message) return;
+        const logs = readErrorLogs();
+        logs.unshift({
+          ts: new Date().toLocaleString(),
+          userId: userId || "GUEST",
+          username: username || userId || "Guest",
+          title: title || "Playplex Stream",
+          message: String(message)
+        });
+        // Keep last 200 error logs persistently
+        const trimmed = logs.slice(0, 200);
+        try { localStorage.setItem(ERROR_LOGS_KEY, JSON.stringify(trimmed)); } catch (_) {}
+      }
+
+      let lastTelemetryFbPush = 0;
       function writePlayerTelemetry(patch) {
-        let prev = {};
-        try { prev = JSON.parse(localStorage.getItem(TELEMETRY_KEY) || "{}"); } catch (_) {}
-        const next = { ...prev, ...patch, updatedAt: Date.now() };
-        try { localStorage.setItem(TELEMETRY_KEY, JSON.stringify(next)); } catch (_) {}
-        // Notify same-tab listeners immediately (storage event only fires across other tabs)
+        const { userId, username } = getActiveTelemetryUser();
+        let store = {};
+        try { store = JSON.parse(localStorage.getItem(TELEMETRY_KEY) || "{}"); } catch (_) {}
+        const sessions = (store.sessions && typeof store.sessions === "object") ? { ...store.sessions } : {};
+
+        // Strip undefined keys so we never overwrite valid fields with undefined
+        const cleanPatch = {};
+        Object.keys(patch || {}).forEach((k) => {
+          if (patch[k] !== undefined) cleanPatch[k] = patch[k];
+        });
+
+        const nextStatus = String(cleanPatch.status || "").toUpperCase();
+        const isStopped = nextStatus === "IDLE" || nextStatus === "STOPPED" || nextStatus === "ENDED";
+
+        // Persist error logs continuously so they never reset
+        if (cleanPatch.error && String(cleanPatch.error).trim() !== "") {
+          appendPersistentErrorLog(userId, username, cleanPatch.title || (sessions[userId] && sessions[userId].title), cleanPatch.error);
+        }
+
+        if (isStopped) {
+          // Clear this user's active session when stopped, leaving other users and error logs intact
+          delete sessions[userId];
+        } else {
+          const prevUser = sessions[userId] || {};
+          sessions[userId] = {
+            ...prevUser,
+            ...cleanPatch,
+            userId,
+            username,
+            updatedAt: Date.now()
+          };
+        }
+
+        const errorLogs = readErrorLogs();
+        const lastErrorObj = errorLogs[0] || null;
+        const latestActive = sessions[userId] || Object.values(sessions).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))[0] || null;
+
+        const next = {
+          ...(latestActive || {
+            status: "IDLE",
+            isLive: false,
+            title: "—",
+            kind: "—",
+            progressText: "0%",
+            buffering: false,
+            speedMbps: currentAbrMbps
+          }),
+          error: lastErrorObj ? `${lastErrorObj.userId}: ${lastErrorObj.message}` : "",
+          sessions,
+          errorLogs,
+          updatedAt: Date.now()
+        };
+
+        const serialized = JSON.stringify(next);
+        try { localStorage.setItem(TELEMETRY_KEY, serialized); } catch (_) {}
+        try {
+          window.dispatchEvent(new StorageEvent("storage", {
+            key: TELEMETRY_KEY,
+            newValue: serialized,
+            storageArea: localStorage
+          }));
+        } catch (_) {}
         try { window.dispatchEvent(new CustomEvent("playplex:telemetry", { detail: next })); } catch (_) {}
+        try { if (typeof broadcastSync === "function") broadcastSync("TELEMETRY", next); } catch (_) {}
+        if (firebaseReady && firebaseDb && Date.now() - lastTelemetryFbPush > 1500) {
+          lastTelemetryFbPush = Date.now();
+          try {
+            firebaseDb.collection("playplex_state").doc("telemetry").set(next, { merge: true }).catch(() => {});
+          } catch (_) {}
+        }
         if (isAdminRoute()) renderTelemetryDashboard();
       }
 
       function renderTelemetryDashboard() {
         let t = {};
         try { t = JSON.parse(localStorage.getItem(TELEMETRY_KEY) || "{}"); } catch (_) {}
+        const sessions = (t.sessions && typeof t.sessions === "object") ? Object.values(t.sessions) : [];
+        const activeList = sessions.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        const primary = activeList[0] || t || {};
+        const errorLogs = Array.isArray(t.errorLogs) && t.errorLogs.length ? t.errorLogs : readErrorLogs();
+
         const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
         const badge = document.getElementById("telemetry-status-badge");
-        const st = (t.status || "IDLE").toUpperCase();
+        const st = activeList.length ? String(primary.status || "PLAYING").toUpperCase() : "IDLE";
         if (badge) {
           badge.textContent = st;
           if (st === "LIVE" || st === "PLAYING") {
@@ -2144,12 +2286,35 @@
             badge.className = "px-3 py-1 rounded-full bg-slate-800 text-slate-300 font-bold uppercase";
           }
         }
-        set("telemetry-title", t.title || "—");
-        set("telemetry-mode", t.isLive ? "LIVE TV" : (t.kind || "—"));
-        set("telemetry-progress", t.isLive ? "LIVE" : (t.progressText || "0%"));
-        set("telemetry-buffering", t.buffering ? "Buffering..." : (st === "IDLE" ? "Idle" : "Smooth"));
-        set("telemetry-speed", `${Number(t.speedMbps || currentAbrMbps).toFixed(2)} Mbps`);
-        set("telemetry-error", t.error || "None");
+        set("telemetry-title", activeList.length ? (primary.title || "—") : "—");
+        set("telemetry-mode", activeList.length ? `${primary.userId || "USER"} • ${primary.isLive ? "LIVE TV" : (primary.kind || "VOD")}` : "—");
+        set("telemetry-progress", activeList.length ? (primary.isLive ? "LIVE" : (primary.progressText || "0%")) : "0%");
+        set("telemetry-buffering", activeList.length ? (primary.buffering ? "Buffering..." : "Smooth") : "Idle");
+        set("telemetry-speed", `${Number(primary.speedMbps || currentAbrMbps).toFixed(2)} Mbps`);
+        set("telemetry-error", errorLogs[0] ? `${errorLogs[0].userId}: ${errorLogs[0].message}` : "None");
+
+        set("telemetry-active-count", `${activeList.length} active`);
+        const tbody = document.getElementById("telemetry-users-tbody");
+        if (tbody) {
+          tbody.innerHTML = activeList.length ? activeList.map(s => `
+            <tr>
+              <td class="px-3 py-2 text-white font-semibold">${s.username || s.userId}<span class="block text-[10px] text-slate-400">${s.userId}</span></td>
+              <td class="px-3 py-2 text-slate-200 truncate max-w-[140px]">${s.title || "—"}</td>
+              <td class="px-3 py-2 text-sky-300 font-bold">${s.isLive ? "LIVE" : (s.progressText || "0%")}</td>
+              <td class="px-3 py-2 text-emerald-300">${s.buffering ? "Buffering" : "Smooth"} • ${Number(s.speedMbps || currentAbrMbps).toFixed(2)} Mbps</td>
+              <td class="px-3 py-2"><span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${s.status === "LIVE" || s.status === "PLAYING" ? "bg-emerald-500/20 text-emerald-300" : (s.status === "ERROR" ? "bg-rose-500/20 text-rose-300" : "bg-amber-500/20 text-amber-300")}">${s.status || "PLAYING"}</span></td>
+            </tr>`).join("") : '<tr><td colspan="5" class="px-3 py-3 text-center text-slate-500">No active playback sessions.</td></tr>';
+        }
+
+        set("telemetry-error-count", `${errorLogs.length} logged`);
+        const errBox = document.getElementById("telemetry-error-logs");
+        if (errBox) {
+          errBox.innerHTML = errorLogs.length ? errorLogs.slice(0, 50).map(ev => `
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-1">
+              <span><strong class="text-rose-300">${ev.userId}</strong> (${ev.title}): ${ev.message}</span>
+              <span class="text-[10px] text-slate-500">${ev.ts}</span>
+            </div>`).join("") : '<p class="text-slate-500">No playback errors recorded.</p>';
+        }
       }
 
       window.addEventListener("playplex:telemetry", () => {
@@ -2158,6 +2323,9 @@
       window.addEventListener("storage", (e) => {
         if (e && e.key === TELEMETRY_KEY && isAdminRoute()) renderTelemetryDashboard();
       });
+      setInterval(() => {
+        if (isAdminRoute()) renderTelemetryDashboard();
+      }, 1000);
 
       const playplexVideoEl = document.getElementById("playplex-video");
       if (playplexVideoEl) {
@@ -2166,12 +2334,17 @@
           const kind = (document.getElementById("player-kind-badge") || {}).textContent || "LIVE TV";
           const live = isLivePlayback(playplexVideoEl);
           const status = overrideStatus || (live ? "LIVE" : "PLAYING");
+          let progressText = live ? "LIVE" : undefined;
+          if (!live && playplexVideoEl.duration && isFinite(playplexVideoEl.duration)) {
+            const pct = Math.min(100, Math.round((playplexVideoEl.currentTime / playplexVideoEl.duration) * 100));
+            progressText = `${pct}% (${Math.floor(playplexVideoEl.currentTime)}s / ${Math.floor(playplexVideoEl.duration)}s)`;
+          }
           writePlayerTelemetry({
             status,
             isLive: live,
             title,
             kind: live ? "LIVE TV" : kind,
-            progressText: live ? "LIVE" : undefined,
+            progressText,
             buffering: status === "BUFFERING" || status === "STALLED",
             error: status === "ERROR" ? undefined : "",
             speedMbps: currentAbrMbps
