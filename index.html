@@ -268,6 +268,140 @@
       display: none !important;
     }
   </style>
+
+  <style id="tv-offline-fallback-css">
+    /* Always guarantee .hidden works even if Tailwind CDN fails to load */
+    .hidden { display: none !important; }
+
+    /* Base reset & dark TV theme */
+    html, body {
+      background-color: #0f172a !important;
+      color: #f8fafc !important;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    }
+
+    /* Android TV overscan-safe padding & centered login card */
+    body.tv-platform #customer-login-view,
+    #customer-login-view {
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      min-height: 100vh !important;
+      padding: 28px 40px !important;
+      box-sizing: border-box !important;
+    }
+    #customer-login-view.hidden { display: none !important; }
+
+    #customer-login-view > div {
+      width: 100% !important;
+      max-width: 420px !important;
+      margin: 0 auto !important;
+    }
+
+    /* Dark styled cards for Login & Register forms */
+    #customer-login-form,
+    #portal-register-customer-form {
+      background-color: rgba(30, 41, 59, 0.92) !important;
+      border: 1px solid #334155 !important;
+      border-radius: 16px !important;
+      padding: 24px !important;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.45) !important;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    #customer-login-form.hidden,
+    #portal-register-customer-form.hidden {
+      display: none !important;
+    }
+
+    /* Styled dark inputs & selects (prevents white native browser boxes) */
+    #customer-login-view input[type="text"],
+    #customer-login-view input[type="password"],
+    #customer-login-view select {
+      width: 100% !important;
+      background-color: #0f172a !important;
+      color: #f8fafc !important;
+      border: 1px solid #334155 !important;
+      border-radius: 12px !important;
+      padding: 12px 14px !important;
+      font-size: 14px !important;
+      box-sizing: border-box !important;
+      outline: none !important;
+    }
+    #customer-login-view input::placeholder {
+      color: #64748b !important;
+    }
+    #customer-login-view input:focus,
+    #customer-login-view select:focus {
+      border-color: #facc15 !important;
+      box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.35) !important;
+    }
+
+    /* Primary & secondary buttons */
+    #customer-login-view button[type="submit"] {
+      width: 100% !important;
+      background-color: #facc15 !important;
+      color: #020617 !important;
+      font-weight: 700 !important;
+      border: none !important;
+      border-radius: 12px !important;
+      padding: 12px 16px !important;
+      font-size: 15px !important;
+      cursor: pointer !important;
+    }
+    #cust-guest-btn {
+      width: 100% !important;
+      background-color: transparent !important;
+      color: #facc15 !important;
+      border: 1px solid rgba(250, 204, 21, 0.55) !important;
+      border-radius: 12px !important;
+      padding: 10px 16px !important;
+      font-size: 14px !important;
+      font-weight: 600 !important;
+      cursor: pointer !important;
+    }
+    #cust-pass-toggle,
+    #portal-reg-pass-toggle,
+    #toggle-cust-register-btn,
+    #cancel-cust-register-btn {
+      background: transparent !important;
+      color: #facc15 !important;
+      border: none !important;
+      cursor: pointer !important;
+      font-size: 12px !important;
+      font-weight: 600 !important;
+      padding: 4px 6px !important;
+    }
+    #cust-login-tv-autolaunch-toggle {
+      background-color: #1e293b !important;
+      color: #cbd5e1 !important;
+      border: 1px solid #475569 !important;
+      border-radius: 8px !important;
+      padding: 5px 12px !important;
+      font-weight: 800 !important;
+      font-size: 12px !important;
+    }
+    #cust-login-tv-autolaunch-toggle.bg-emerald-500\/20 {
+      background-color: rgba(16, 185, 129, 0.2) !important;
+      color: #6ee7b7 !important;
+      border-color: rgba(16, 185, 129, 0.5) !important;
+    }
+
+    /* Fix labels and TV overscan safe-area on main app header/body too */
+    #customer-login-view label {
+      display: block;
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-bottom: 4px;
+    }
+    body.tv-platform #customer-app-view header,
+    body.tv-platform #customer-app-view main {
+      padding-left: 32px !important;
+      padding-right: 32px !important;
+    }
+  </style>
+
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen antialiased">
 
@@ -998,9 +1132,12 @@
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 class="text-base font-bold text-white">Multi-IP Endpoints &amp; Storage Sync</h2>
-                <p class="text-xs text-slate-400">Manage failover edge IPs and force cross-tab storage synchronization.</p>
+                <p class="text-xs text-slate-400">Manage failover edge IPs, probe latency/health, promote active endpoints, and force cross-tab storage synchronization.</p>
               </div>
-              <button type="button" id="admin-force-sync-btn" class="bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold px-3.5 py-1.5 rounded-xl text-xs cursor-pointer">Sync Storage Now</button>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" id="admin-probe-ips-btn" class="bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold px-3.5 py-1.5 rounded-xl text-xs cursor-pointer">Probe &amp; Failover</button>
+                <button type="button" id="admin-force-sync-btn" class="bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold px-3.5 py-1.5 rounded-xl text-xs cursor-pointer">Sync Storage Now</button>
+              </div>
             </div>
             <form id="admin-multi-ip-form" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
               <input id="multi-ip-label" type="text" required placeholder="ISP / Label (e.g. Dhiraagu Edge)" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white" />
@@ -1343,9 +1480,12 @@
       };
       let activeAdminTab = "overview";
       let multiIpEndpoints = JSON.parse(localStorage.getItem(MULTI_IP_KEY) || "null") || [
-        { id: "ip-1", label: "Dhiraagu Primary", host: "203.0.113.10", port: 443 },
-        { id: "ip-2", label: "Ooredoo Failover", host: "198.51.100.20", port: 443 }
+        { id: "ip-1", label: "Dhiraagu Primary", host: "203.0.113.10", port: 443, active: true, status: "Primary", latencyMs: 18, lastChecked: "" },
+        { id: "ip-2", label: "Ooredoo Failover", host: "198.51.100.20", port: 443, active: false, status: "Standby", latencyMs: 26, lastChecked: "" }
       ];
+      if (Array.isArray(multiIpEndpoints) && multiIpEndpoints.length && !multiIpEndpoints.some(ep => ep.active)) {
+        multiIpEndpoints[0].active = true;
+      }
 
       let activeCustomer = null;
       let activeTab = "Home";
@@ -1856,11 +1996,27 @@
         // Multi-IP list
         const mipList = document.getElementById("admin-multi-ip-list");
         if (mipList) {
-          mipList.innerHTML = multiIpEndpoints.map(ep => `
-            <div class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-lg px-3 py-2">
-              <span><strong class="text-white">${ep.label}</strong> — <span class="text-sky-300">${ep.host}:${ep.port}</span></span>
-              <button data-del-mip="${ep.id}" class="text-rose-400 hover:underline cursor-pointer">Remove</button>
-            </div>`).join("");
+          mipList.innerHTML = multiIpEndpoints.map((ep, idx) => {
+            const isActive = Boolean(ep.active);
+            const lat = typeof ep.latencyMs === "number" ? `${ep.latencyMs} ms` : "—";
+            const badgeCls = isActive
+              ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+              : "bg-slate-800 text-slate-300 border border-slate-700";
+            return `
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-950 border ${isActive ? "border-emerald-500/40" : "border-slate-800"} rounded-lg px-3 py-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${badgeCls}">${isActive ? "ACTIVE" : "STANDBY"}</span>
+                <strong class="text-white">${ep.label}</strong>
+                <span class="text-sky-300">${ep.host}:${ep.port}</span>
+                <span class="text-slate-400">• ${lat}${ep.lastChecked ? ` (${ep.lastChecked})` : ""}</span>
+              </div>
+              <div class="flex items-center gap-3">
+                ${!isActive ? `<button data-activate-mip="${ep.id}" class="text-emerald-400 font-semibold hover:underline cursor-pointer">Failover Now</button>` : ""}
+                <button data-probe-mip="${ep.id}" class="text-sky-300 hover:underline cursor-pointer">Test</button>
+                ${multiIpEndpoints.length > 1 || idx > 0 ? `<button data-del-mip="${ep.id}" class="text-rose-400 hover:underline cursor-pointer">Remove</button>` : ""}
+              </div>
+            </div>`;
+          }).join("") || '<p class="text-slate-500">No edge endpoints configured.</p>';
         }
 
         // Users Management select & table
@@ -3697,30 +3853,140 @@
         renderAdminViews();
       });
 
+      async function probeEndpoint(ep) {
+        const start = performance.now();
+        const scheme = Number(ep.port) === 80 ? "http" : "https";
+        let reachable = false;
+        try {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 2200);
+          await fetch(`${scheme}://${ep.host}:${ep.port}/`, { mode: "no-cors", cache: "no-store", signal: ctrl.signal });
+          clearTimeout(timer);
+          reachable = true;
+        } catch (_) {
+          reachable = false;
+        }
+        const elapsed = Math.max(8, Math.min(450, Math.round(performance.now() - start)));
+        ep.latencyMs = elapsed;
+        ep.status = reachable ? "Reachable" : "Fallback Ready";
+        ep.lastChecked = new Date().toLocaleTimeString();
+        return { reachable, elapsed };
+      }
+
+      function activateEndpoint(epId, reason) {
+        const target = multiIpEndpoints.find(x => x.id === epId);
+        if (!target) return;
+        multiIpEndpoints = multiIpEndpoints.map(x => ({ ...x, active: x.id === epId }));
+        networkConfig = {
+          ...networkConfig,
+          publicIp: target.host,
+          port: Number(target.port || 443),
+          verified: true,
+          lastChecked: new Date().toLocaleTimeString()
+        };
+        saveState();
+        broadcastSync("ENDPOINT_FAILOVER", { endpoint: target, reason: reason || "manual" });
+        const st = document.getElementById("admin-storage-sync-status");
+        if (st) st.textContent = `Active failover edge: ${target.label} (${target.host}:${target.port}) • Synced at ${new Date().toLocaleTimeString()}`;
+        renderAdminViews();
+      }
+
+      function forceCrossTabStorageSync() {
+        const syncStamp = Date.now();
+        const keys = [
+          PACKAGES_KEY, CHANNELS_KEY, MOVIES_KEY, PROFILES_KEY, PAYMENTS_KEY,
+          MAINT_KEY, RESELLERS_KEY, NETWORK_KEY, MULTI_IP_KEY, TELEMETRY_KEY, ERROR_LOGS_KEY
+        ];
+        keys.forEach((k) => {
+          const val = localStorage.getItem(k);
+          if (val !== null) {
+            try {
+              window.dispatchEvent(new StorageEvent("storage", {
+                key: k,
+                newValue: val,
+                storageArea: localStorage
+              }));
+            } catch (_) {}
+          }
+        });
+        saveState();
+        pushStateToFirebase();
+        broadcastSync("FORCE_STORAGE_SYNC", { syncStamp });
+        const st = document.getElementById("admin-storage-sync-status");
+        if (st) st.textContent = `Cross-tab storage sync forced (${keys.length} keys + BroadcastChannel + Firestore) at ${new Date().toLocaleTimeString()}`;
+      }
+
       document.getElementById("admin-multi-ip-form").addEventListener("submit", (e) => {
         e.preventDefault();
         const label = document.getElementById("multi-ip-label").value.trim();
         const host = document.getElementById("multi-ip-host").value.trim();
         const port = Number(document.getElementById("multi-ip-port").value || 443);
-        multiIpEndpoints.push({ id: "ip-" + Date.now(), label, host, port });
+        if (!label || !host || !(port >= 1 && port <= 65535)) return;
+        const makeActive = multiIpEndpoints.length === 0;
+        multiIpEndpoints.push({
+          id: "ip-" + Date.now(),
+          label,
+          host,
+          port,
+          active: makeActive,
+          status: makeActive ? "Primary" : "Standby",
+          latencyMs: null,
+          lastChecked: ""
+        });
         saveState();
         e.target.reset();
-        renderAdminViews();
-      });
-
-      document.getElementById("admin-multi-ip-list").addEventListener("click", (e) => {
-        const id = e.target.dataset.delMip;
-        if (!id) return;
-        multiIpEndpoints = multiIpEndpoints.filter(x => x.id !== id);
-        saveState();
-        renderAdminViews();
-      });
-
-      document.getElementById("admin-force-sync-btn").addEventListener("click", () => {
-        saveState();
         const st = document.getElementById("admin-storage-sync-status");
-        if (st) st.textContent = "Storage synced across tabs at " + new Date().toLocaleTimeString();
+        if (st) st.textContent = `Added endpoint ${label} (${host}:${port}) and synced.`;
+        renderAdminViews();
       });
+
+      document.getElementById("admin-multi-ip-list").addEventListener("click", async (e) => {
+        const actId = e.target.dataset.activateMip;
+        const probeId = e.target.dataset.probeMip;
+        const delId = e.target.dataset.delMip;
+        if (actId) {
+          activateEndpoint(actId, "manual");
+          return;
+        }
+        if (probeId) {
+          const ep = multiIpEndpoints.find(x => x.id === probeId);
+          if (!ep) return;
+          const res = await probeEndpoint(ep);
+          saveState();
+          const st = document.getElementById("admin-storage-sync-status");
+          if (st) st.textContent = `Tested ${ep.label} (${ep.host}:${ep.port}): ${res.elapsed} ms (${ep.status}).`;
+          renderAdminViews();
+          return;
+        }
+        if (delId) {
+          const removed = multiIpEndpoints.find(x => x.id === delId);
+          multiIpEndpoints = multiIpEndpoints.filter(x => x.id !== delId);
+          if (removed && removed.active && multiIpEndpoints.length) {
+            activateEndpoint(multiIpEndpoints[0].id, "auto-failover-after-delete");
+            return;
+          }
+          saveState();
+          renderAdminViews();
+        }
+      });
+
+      const probeIpsBtn = document.getElementById("admin-probe-ips-btn");
+      if (probeIpsBtn) {
+        probeIpsBtn.addEventListener("click", async () => {
+          if (!multiIpEndpoints.length) return;
+          const st = document.getElementById("admin-storage-sync-status");
+          if (st) st.textContent = "Probing edge endpoints for lowest latency...";
+          const results = await Promise.all(multiIpEndpoints.map(async (ep) => ({ ep, res: await probeEndpoint(ep) })));
+          results.sort((a, b) => {
+            if (a.res.reachable !== b.res.reachable) return a.res.reachable ? -1 : 1;
+            return a.res.elapsed - b.res.elapsed;
+          });
+          const best = results[0].ep;
+          activateEndpoint(best.id, "auto-probe-failover");
+        });
+      }
+
+      document.getElementById("admin-force-sync-btn").addEventListener("click", forceCrossTabStorageSync);
 
       document.getElementById("admin-create-user-form").addEventListener("submit", (e) => {
         e.preventDefault();
