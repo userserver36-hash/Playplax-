@@ -453,6 +453,22 @@
       <main class="flex-1 p-4 sm:p-6 space-y-8 max-w-7xl mx-auto w-full">
         <!-- Customer ID, Service ID, Wi-Fi Adapter & Package Filter moved to Settings for clean discovery flow -->
 
+        <!-- Home Account Summary Bar (Mobile, TV & Web) -->
+        <section id="home-account-summary" class="bg-slate-800/80 border border-slate-700 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
+          <div class="flex flex-wrap items-center gap-4">
+            <div>
+              <span class="text-slate-400 uppercase font-semibold text-[11px] block">Wallet Balance</span>
+              <span id="home-wallet-balance" class="text-emerald-400 font-extrabold">$0.00</span>
+            </div>
+            <div class="h-6 w-px bg-slate-700 hidden sm:block"></div>
+            <div>
+              <span class="text-slate-400 uppercase font-semibold text-[11px] block">Package Expiry</span>
+              <span id="home-expiry-date" class="text-yellow-300 font-bold">—</span>
+            </div>
+          </div>
+          <span id="home-renewal-notice" class="hidden text-[11px] font-semibold text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 rounded-full px-3 py-1"></span>
+        </section>
+
         <!-- Featured Hero -->
         <section id="section-featured-hero" class="relative rounded-2xl overflow-hidden bg-gradient-to-r from-slate-800 via-slate-800/90 to-yellow-500/20 border border-slate-700 p-6 sm:p-10">
           <span class="inline-block bg-yellow-400 text-slate-950 text-xs font-extrabold uppercase px-2.5 py-0.5 rounded-full mb-3">Featured</span>
@@ -492,6 +508,12 @@
           <span id="player-kind-badge" class="bg-yellow-400 text-slate-950 text-[11px] font-extrabold uppercase px-3 py-0.5 rounded-full mb-2">LIVE TV</span>
           <h4 id="player-title-label" class="text-xl sm:text-3xl font-extrabold text-white">Playplex Stream</h4>
           <p id="player-meta-label" class="text-xs sm:text-sm text-slate-300 mt-1">Ready</p>
+        </div>
+        <div id="player-error-overlay" class="hidden absolute inset-0 z-40 flex flex-col items-center justify-center bg-slate-950/95 p-6 text-center">
+          <span class="bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-extrabold uppercase px-3 py-1 rounded-full mb-3">Playback Error</span>
+          <h4 class="text-xl sm:text-2xl font-extrabold text-white">Unable to Play Media</h4>
+          <p id="player-error-message" class="text-xs sm:text-sm text-slate-300 mt-2 max-w-md">The stream could not be loaded. Please try again or check your connection.</p>
+          <button type="button" id="player-error-close-btn" class="mt-4 bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold px-5 py-2 rounded-xl text-xs cursor-pointer">Close Player</button>
         </div>
         <div id="player-expired-overlay" class="hidden absolute inset-0 z-40 flex flex-col items-center justify-center bg-slate-950/95 p-6 text-center">
           <span class="bg-rose-500/20 border border-rose-500/40 text-rose-300 text-xs font-extrabold uppercase px-3 py-1 rounded-full mb-3">Package Expired</span>
@@ -827,6 +849,37 @@
 
         <!-- OVERVIEW TAB -->
         <div data-admin-section="overview" class="admin-section space-y-6">
+          <!-- Dashboard-Only Live Player Telemetry -->
+          <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-base font-bold text-white">Live Player Telemetry (Dashboard Only)</h2>
+                <p class="text-[11px] text-slate-400">Tracks movie progress, live stream status, buffering, speed metrics, and playback errors.</p>
+              </div>
+              <span id="telemetry-status-badge" class="px-3 py-1 rounded-full bg-slate-800 text-slate-300 font-bold uppercase">IDLE</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                <p class="text-slate-400 uppercase font-semibold">Now Playing / Mode</p>
+                <p id="telemetry-title" class="text-white font-bold mt-1 truncate">—</p>
+                <p id="telemetry-mode" class="text-[11px] text-yellow-400 font-semibold mt-0.5">—</p>
+              </div>
+              <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                <p class="text-slate-400 uppercase font-semibold">Progress / Live</p>
+                <p id="telemetry-progress" class="text-sky-300 font-extrabold mt-1">0%</p>
+              </div>
+              <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                <p class="text-slate-400 uppercase font-semibold">Buffering &amp; Speed</p>
+                <p id="telemetry-buffering" class="text-emerald-300 font-bold mt-1">Smooth</p>
+                <p id="telemetry-speed" class="text-[11px] text-slate-300 mt-0.5">— Mbps</p>
+              </div>
+              <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                <p class="text-slate-400 uppercase font-semibold">Last Playback Error</p>
+                <p id="telemetry-error" class="text-rose-300 font-semibold mt-1 truncate">None</p>
+              </div>
+            </div>
+          </section>
+
           <section class="stats-flex-grid text-xs">
             <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
               <p class="text-slate-400 uppercase font-semibold">Live TV Channels</p>
@@ -1177,6 +1230,7 @@
       const CHANNEL_LOGOS_KEY = "playplex_channel_logos_v1";
       const PLAYER_RATIO_KEY = "playplex_player_ratio_v1";
       const PLAYER_FIT_KEY = "playplex_player_fit_v1";
+      const TELEMETRY_KEY = "playplex_player_telemetry_v1";
       const PLAYER_RATIO_VALUES = {
         "auto": null,
         "32:9": 32 / 9,
@@ -1566,6 +1620,10 @@
 
         document.getElementById("active-profile-badge").textContent = activeCustomer.serviceNumber;
         document.getElementById("header-wallet-badge").textContent = `Wallet: $${bal.toFixed(2)}`;
+        const homeBalEl = document.getElementById("home-wallet-balance");
+        const homeExpEl = document.getElementById("home-expiry-date");
+        if (homeBalEl) homeBalEl.textContent = `$${bal.toFixed(2)}`;
+        if (homeExpEl) homeExpEl.textContent = `${activeCustomer.expiryDate} (${expired ? "Expired" : "Active"})`;
         document.getElementById("card-service-id").textContent = `${activeCustomer.customerId || activeCustomer.id.toUpperCase()} / ${activeCustomer.serviceNumber}`;
         document.getElementById("card-package-name").textContent = pkg.name;
         document.getElementById("card-package-platform").textContent = `${pkg.targetPlatform} • ${pkg.deviceLimit} dev`;
@@ -1806,6 +1864,7 @@
             </td>
           </tr>`).join("") || '<tr><td colspan="5" class="px-4 py-4 text-center text-slate-500">No resellers configured.</td></tr>';
 
+        renderTelemetryDashboard();
         setActiveAdminTab(activeAdminTab);
       }
 
@@ -2039,9 +2098,70 @@
         }, typeof delayMs === "number" ? delayMs : 1000);
       }
 
+      function writePlayerTelemetry(patch) {
+        const prev = JSON.parse(localStorage.getItem(TELEMETRY_KEY) || "{}");
+        const next = { ...prev, ...patch, updatedAt: Date.now() };
+        try { localStorage.setItem(TELEMETRY_KEY, JSON.stringify(next)); } catch (_) {}
+        if (isAdminRoute()) renderTelemetryDashboard();
+      }
+
+      function renderTelemetryDashboard() {
+        const t = JSON.parse(localStorage.getItem(TELEMETRY_KEY) || "{}");
+        const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+        set("telemetry-status-badge", (t.status || "IDLE").toUpperCase());
+        set("telemetry-title", t.title || "—");
+        set("telemetry-mode", t.kind || "—");
+        set("telemetry-progress", t.kind === "LIVE TV" ? "LIVE" : (t.progressText || "0%"));
+        set("telemetry-buffering", t.buffering ? "Buffering..." : "Smooth");
+        set("telemetry-speed", `${Number(t.speedMbps || currentAbrMbps).toFixed(2)} Mbps`);
+        set("telemetry-error", t.error || "None");
+      }
+
       const playplexVideoEl = document.getElementById("playplex-video");
       if (playplexVideoEl) {
-        playplexVideoEl.addEventListener("play", () => schedulePlayerHudAutoHide(1000));
+        playplexVideoEl.addEventListener("play", () => {
+          schedulePlayerHudAutoHide(1000);
+          const errOv = document.getElementById("player-error-overlay");
+          if (errOv) errOv.classList.add("hidden");
+          const title = (document.getElementById("player-title-label") || {}).textContent || "Playplex Stream";
+          const kind = (document.getElementById("player-kind-badge") || {}).textContent || "LIVE TV";
+          writePlayerTelemetry({ status: "PLAYING", title, kind, buffering: false, error: "", speedMbps: currentAbrMbps });
+        });
+        playplexVideoEl.addEventListener("playing", () => {
+          writePlayerTelemetry({ status: "PLAYING", buffering: false, speedMbps: currentAbrMbps });
+        });
+        playplexVideoEl.addEventListener("waiting", () => {
+          writePlayerTelemetry({ status: "BUFFERING", buffering: true, speedMbps: currentAbrMbps });
+        });
+        playplexVideoEl.addEventListener("stalled", () => {
+          writePlayerTelemetry({ status: "STALLED", buffering: true, speedMbps: currentAbrMbps });
+        });
+        playplexVideoEl.addEventListener("timeupdate", () => {
+          const kind = (document.getElementById("player-kind-badge") || {}).textContent || "LIVE TV";
+          if (kind === "LIVE TV") {
+            writePlayerTelemetry({ kind: "LIVE TV", progressText: "LIVE", speedMbps: currentAbrMbps });
+          } else if (playplexVideoEl.duration && isFinite(playplexVideoEl.duration)) {
+            const pct = Math.min(100, Math.round((playplexVideoEl.currentTime / playplexVideoEl.duration) * 100));
+            writePlayerTelemetry({ kind, progressText: `${pct}% (${Math.floor(playplexVideoEl.currentTime)}s / ${Math.floor(playplexVideoEl.duration)}s)`, speedMbps: currentAbrMbps });
+          }
+        });
+        playplexVideoEl.addEventListener("error", () => {
+          const msg = "Stream playback failed. Please try again or check your network.";
+          const errOv = document.getElementById("player-error-overlay");
+          const errMsg = document.getElementById("player-error-message");
+          if (errMsg) errMsg.textContent = msg;
+          if (errOv) errOv.classList.remove("hidden");
+          writePlayerTelemetry({ status: "ERROR", buffering: false, error: msg, speedMbps: currentAbrMbps });
+        });
+      }
+
+      const errCloseBtn = document.getElementById("player-error-close-btn");
+      if (errCloseBtn) {
+        errCloseBtn.addEventListener("click", () => {
+          const ov = document.getElementById("player-error-overlay");
+          if (ov) ov.classList.add("hidden");
+          document.getElementById("player-close-btn").click();
+        });
       }
       const playerStageEl = document.getElementById("player-stage");
       if (playerStageEl) {
@@ -2221,6 +2341,14 @@
             return;
           }
           activeCustomer = found;
+          if (isPackageExpired(activeCustomer) && Number(activeCustomer.walletBalance || 0) >= getEffectivePrice(autoPkg)) {
+            const renewRes = reactivatePackageFromWallet(activeCustomer);
+            const rNotice = document.getElementById("home-renewal-notice");
+            if (renewRes.ok && rNotice) {
+              rNotice.textContent = `Auto-renewed until ${activeCustomer.expiryDate}`;
+              rNotice.classList.remove("hidden");
+            }
+          }
           document.getElementById("customer-login-view").classList.add("hidden");
           document.getElementById("customer-app-view").classList.remove("hidden");
           renderCustomerViews();
@@ -2279,7 +2407,12 @@
         activeCustomer = candidateCustomer;
 
         if (isPackageExpired(activeCustomer) && Number(activeCustomer.walletBalance || 0) >= getEffectivePrice(pkg)) {
-          reactivatePackageFromWallet(activeCustomer);
+          const renewRes = reactivatePackageFromWallet(activeCustomer);
+          const rNotice = document.getElementById("home-renewal-notice");
+          if (renewRes.ok && rNotice) {
+            rNotice.textContent = `Auto-renewed until ${activeCustomer.expiryDate}`;
+            rNotice.classList.remove("hidden");
+          }
         }
 
         const autoLoginCb = document.getElementById("cust-android-autologin-cb");
