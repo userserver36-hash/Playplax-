@@ -2021,6 +2021,17 @@
         applyPlayerRatioAndFit();
         document.body.classList.add("player-open");
         document.getElementById("playplex-player-modal").classList.remove("hidden");
+        const isLiveOpen = String(kind || "LIVE TV").toUpperCase().includes("LIVE");
+        writePlayerTelemetry({
+          status: isLiveOpen ? "LIVE" : "PLAYING",
+          isLive: isLiveOpen,
+          title: title || "Playplex Stream",
+          kind: kind || "LIVE TV",
+          progressText: isLiveOpen ? "LIVE" : "0%",
+          buffering: false,
+          error: "",
+          speedMbps: currentAbrMbps
+        });
         showChannelOsd(title);
         schedulePlayerHudAutoHide(1800);
       }
@@ -2098,51 +2109,110 @@
         }, typeof delayMs === "number" ? delayMs : 1000);
       }
 
+      function isLivePlayback(videoEl) {
+        const kind = ((document.getElementById("player-kind-badge") || {}).textContent || "").toUpperCase();
+        if (kind.includes("LIVE")) return true;
+        if (!videoEl) return false;
+        return videoEl.duration === Infinity || Number.isNaN(videoEl.duration);
+      }
+
       function writePlayerTelemetry(patch) {
-        const prev = JSON.parse(localStorage.getItem(TELEMETRY_KEY) || "{}");
+        let prev = {};
+        try { prev = JSON.parse(localStorage.getItem(TELEMETRY_KEY) || "{}"); } catch (_) {}
         const next = { ...prev, ...patch, updatedAt: Date.now() };
         try { localStorage.setItem(TELEMETRY_KEY, JSON.stringify(next)); } catch (_) {}
+        // Notify same-tab listeners immediately (storage event only fires across other tabs)
+        try { window.dispatchEvent(new CustomEvent("playplex:telemetry", { detail: next })); } catch (_) {}
         if (isAdminRoute()) renderTelemetryDashboard();
       }
 
       function renderTelemetryDashboard() {
-        const t = JSON.parse(localStorage.getItem(TELEMETRY_KEY) || "{}");
+        let t = {};
+        try { t = JSON.parse(localStorage.getItem(TELEMETRY_KEY) || "{}"); } catch (_) {}
         const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
-        set("telemetry-status-badge", (t.status || "IDLE").toUpperCase());
+        const badge = document.getElementById("telemetry-status-badge");
+        const st = (t.status || "IDLE").toUpperCase();
+        if (badge) {
+          badge.textContent = st;
+          if (st === "LIVE" || st === "PLAYING") {
+            badge.className = "px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold uppercase";
+          } else if (st === "BUFFERING" || st === "STALLED") {
+            badge.className = "px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold uppercase";
+          } else if (st === "ERROR") {
+            badge.className = "px-3 py-1 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 font-bold uppercase";
+          } else {
+            badge.className = "px-3 py-1 rounded-full bg-slate-800 text-slate-300 font-bold uppercase";
+          }
+        }
         set("telemetry-title", t.title || "—");
-        set("telemetry-mode", t.kind || "—");
-        set("telemetry-progress", t.kind === "LIVE TV" ? "LIVE" : (t.progressText || "0%"));
-        set("telemetry-buffering", t.buffering ? "Buffering..." : "Smooth");
+        set("telemetry-mode", t.isLive ? "LIVE TV" : (t.kind || "—"));
+        set("telemetry-progress", t.isLive ? "LIVE" : (t.progressText || "0%"));
+        set("telemetry-buffering", t.buffering ? "Buffering..." : (st === "IDLE" ? "Idle" : "Smooth"));
         set("telemetry-speed", `${Number(t.speedMbps || currentAbrMbps).toFixed(2)} Mbps`);
         set("telemetry-error", t.error || "None");
       }
 
+      window.addEventListener("playplex:telemetry", () => {
+        if (isAdminRoute()) renderTelemetryDashboard();
+      });
+      window.addEventListener("storage", (e) => {
+        if (e && e.key === TELEMETRY_KEY && isAdminRoute()) renderTelemetryDashboard();
+      });
+
       const playplexVideoEl = document.getElementById("playplex-video");
       if (playplexVideoEl) {
+        const pushActiveState = (overrideStatus) => {
+          const title = (document.getElementById("player-title-label") || {}).textContent || "Playplex Stream";
+          const kind = (document.getElementById("player-kind-badge") || {}).textContent || "LIVE TV";
+          const live = isLivePlayback(playplexVideoEl);
+          const status = overrideStatus || (live ? "LIVE" : "PLAYING");
+          writePlayerTelemetry({
+            status,
+            isLive: live,
+            title,
+            kind: live ? "LIVE TV" : kind,
+            progressText: live ? "LIVE" : undefined,
+            buffering: status === "BUFFERING" || status === "STALLED",
+            error: status === "ERROR" ? undefined : "",
+            speedMbps: currentAbrMbps
+          });
+        };
+
         playplexVideoEl.addEventListener("play", () => {
           schedulePlayerHudAutoHide(1000);
           const errOv = document.getElementById("player-error-overlay");
           if (errOv) errOv.classList.add("hidden");
-          const title = (document.getElementById("player-title-label") || {}).textContent || "Playplex Stream";
-          const kind = (document.getElementById("player-kind-badge") || {}).textContent || "LIVE TV";
-          writePlayerTelemetry({ status: "PLAYING", title, kind, buffering: false, error: "", speedMbps: currentAbrMbps });
+          pushActiveState();
         });
         playplexVideoEl.addEventListener("playing", () => {
-          writePlayerTelemetry({ status: "PLAYING", buffering: false, speedMbps: currentAbrMbps });
+          pushActiveState();
+        });
+        playplexVideoEl.addEventListener("loadedmetadata", () => {
+          pushActiveState(playplexVideoEl.paused ? "READY" : undefined);
         });
         playplexVideoEl.addEventListener("waiting", () => {
-          writePlayerTelemetry({ status: "BUFFERING", buffering: true, speedMbps: currentAbrMbps });
+          pushActiveState("BUFFERING");
         });
         playplexVideoEl.addEventListener("stalled", () => {
-          writePlayerTelemetry({ status: "STALLED", buffering: true, speedMbps: currentAbrMbps });
+          pushActiveState("STALLED");
+        });
+        playplexVideoEl.addEventListener("pause", () => {
+          if (!playplexVideoEl.ended) pushActiveState("PAUSED");
+        });
+        playplexVideoEl.addEventListener("ended", () => {
+          writePlayerTelemetry({ status: "IDLE", isLive: false, buffering: false, progressText: "Ended", speedMbps: currentAbrMbps });
+        });
+        playplexVideoEl.addEventListener("emptied", () => {
+          writePlayerTelemetry({ status: "IDLE", isLive: false, buffering: false, speedMbps: currentAbrMbps });
         });
         playplexVideoEl.addEventListener("timeupdate", () => {
-          const kind = (document.getElementById("player-kind-badge") || {}).textContent || "LIVE TV";
-          if (kind === "LIVE TV") {
-            writePlayerTelemetry({ kind: "LIVE TV", progressText: "LIVE", speedMbps: currentAbrMbps });
+          const live = isLivePlayback(playplexVideoEl);
+          const title = (document.getElementById("player-title-label") || {}).textContent || "Playplex Stream";
+          if (live) {
+            writePlayerTelemetry({ status: "LIVE", isLive: true, title, kind: "LIVE TV", progressText: "LIVE", buffering: false, speedMbps: currentAbrMbps });
           } else if (playplexVideoEl.duration && isFinite(playplexVideoEl.duration)) {
             const pct = Math.min(100, Math.round((playplexVideoEl.currentTime / playplexVideoEl.duration) * 100));
-            writePlayerTelemetry({ kind, progressText: `${pct}% (${Math.floor(playplexVideoEl.currentTime)}s / ${Math.floor(playplexVideoEl.duration)}s)`, speedMbps: currentAbrMbps });
+            writePlayerTelemetry({ status: "PLAYING", isLive: false, title, progressText: `${pct}% (${Math.floor(playplexVideoEl.currentTime)}s / ${Math.floor(playplexVideoEl.duration)}s)`, buffering: false, speedMbps: currentAbrMbps });
           }
         });
         playplexVideoEl.addEventListener("error", () => {
@@ -2567,6 +2637,7 @@
         video.removeAttribute("src");
         document.getElementById("playplex-player-modal").classList.add("hidden");
         document.body.classList.remove("player-open");
+        writePlayerTelemetry({ status: "IDLE", isLive: false, buffering: false, progressText: "0%", speedMbps: currentAbrMbps });
         if (screen.orientation && typeof screen.orientation.unlock === "function") {
           try { screen.orientation.unlock(); } catch (_) {}
         }
