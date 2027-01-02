@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>Playplex v32</title>
+  <title>Playplex v33</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     *, *::before, *::after {
@@ -269,138 +269,7 @@
     }
   </style>
 
-  <style id="tv-offline-fallback-css">
-    /* Always guarantee .hidden works even if Tailwind CDN fails to load */
-    .hidden { display: none !important; }
-
-    /* Base reset & dark TV theme */
-    html, body {
-      background-color: #0f172a !important;
-      color: #f8fafc !important;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
-    }
-
-    /* Android TV overscan-safe padding & centered login card */
-    body.tv-platform #customer-login-view,
-    #customer-login-view {
-      display: flex !important;
-      align-items: center !important;
-      justify-content: center !important;
-      min-height: 100vh !important;
-      padding: 28px 40px !important;
-      box-sizing: border-box !important;
-    }
-    #customer-login-view.hidden { display: none !important; }
-
-    #customer-login-view > div {
-      width: 100% !important;
-      max-width: 420px !important;
-      margin: 0 auto !important;
-    }
-
-    /* Dark styled cards for Login & Register forms */
-    #customer-login-form,
-    #portal-register-customer-form {
-      background-color: rgba(30, 41, 59, 0.92) !important;
-      border: 1px solid #334155 !important;
-      border-radius: 16px !important;
-      padding: 24px !important;
-      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.45) !important;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-    #customer-login-form.hidden,
-    #portal-register-customer-form.hidden {
-      display: none !important;
-    }
-
-    /* Styled dark inputs & selects (prevents white native browser boxes) */
-    #customer-login-view input[type="text"],
-    #customer-login-view input[type="password"],
-    #customer-login-view select {
-      width: 100% !important;
-      background-color: #0f172a !important;
-      color: #f8fafc !important;
-      border: 1px solid #334155 !important;
-      border-radius: 12px !important;
-      padding: 12px 14px !important;
-      font-size: 14px !important;
-      box-sizing: border-box !important;
-      outline: none !important;
-    }
-    #customer-login-view input::placeholder {
-      color: #64748b !important;
-    }
-    #customer-login-view input:focus,
-    #customer-login-view select:focus {
-      border-color: #facc15 !important;
-      box-shadow: 0 0 0 2px rgba(250, 204, 21, 0.35) !important;
-    }
-
-    /* Primary & secondary buttons */
-    #customer-login-view button[type="submit"] {
-      width: 100% !important;
-      background-color: #facc15 !important;
-      color: #020617 !important;
-      font-weight: 700 !important;
-      border: none !important;
-      border-radius: 12px !important;
-      padding: 12px 16px !important;
-      font-size: 15px !important;
-      cursor: pointer !important;
-    }
-    #cust-guest-btn {
-      width: 100% !important;
-      background-color: transparent !important;
-      color: #facc15 !important;
-      border: 1px solid rgba(250, 204, 21, 0.55) !important;
-      border-radius: 12px !important;
-      padding: 10px 16px !important;
-      font-size: 14px !important;
-      font-weight: 600 !important;
-      cursor: pointer !important;
-    }
-    #cust-pass-toggle,
-    #portal-reg-pass-toggle,
-    #toggle-cust-register-btn,
-    #cancel-cust-register-btn {
-      background: transparent !important;
-      color: #facc15 !important;
-      border: none !important;
-      cursor: pointer !important;
-      font-size: 12px !important;
-      font-weight: 600 !important;
-      padding: 4px 6px !important;
-    }
-    #cust-login-tv-autolaunch-toggle {
-      background-color: #1e293b !important;
-      color: #cbd5e1 !important;
-      border: 1px solid #475569 !important;
-      border-radius: 8px !important;
-      padding: 5px 12px !important;
-      font-weight: 800 !important;
-      font-size: 12px !important;
-    }
-    #cust-login-tv-autolaunch-toggle.bg-emerald-500\/20 {
-      background-color: rgba(16, 185, 129, 0.2) !important;
-      color: #6ee7b7 !important;
-      border-color: rgba(16, 185, 129, 0.5) !important;
-    }
-
-    /* Fix labels and TV overscan safe-area on main app header/body too */
-    #customer-login-view label {
-      display: block;
-      font-size: 12px;
-      color: #cbd5e1;
-      margin-bottom: 4px;
-    }
-    body.tv-platform #customer-app-view header,
-    body.tv-platform #customer-app-view main {
-      padding-left: 32px !important;
-      padding-right: 32px !important;
-    }
-  </style>
+  
 
 
   <style id="tv-hard-fix">
@@ -415,6 +284,7 @@
       padding: 0 !important;
       width: 100% !important;
       max-width: 100vw !important;
+      min-height: 100vh !important;
       overflow-x: hidden !important;
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
     }
@@ -442,7 +312,7 @@
       border: 0 !important;
     }
 
-    /* Safe-area (overscan) padding for ALL TVs (works even without body.tv-platform) */
+    /* Mobile / Web default login layout */
     #customer-login-view {
       display: flex !important;
       flex-direction: column !important;
@@ -450,9 +320,18 @@
       justify-content: center !important;
       min-height: 100vh !important;
       width: 100% !important;
-      padding: 36px 72px !important;
+      padding: 24px 16px !important;
       background-color: #0f172a !important;
     }
+
+    /* TV safe-area (overscan) padding so left/right edges never clip on Hisense / Android TV */
+    body.tv-platform #customer-login-view,
+    @media (min-width: 900px) and (hover: none) {
+      #customer-login-view {
+        padding: 40px 88px !important;
+      }
+    }
+
     #customer-login-view > div {
       width: 100% !important;
       max-width: 440px !important;
@@ -464,7 +343,7 @@
       margin: 4px 0 !important;
     }
 
-    /* Styled dark cards (replaces raw white browser boxes even if Tailwind fails) */
+    /* Styled dark cards (prevents raw white browser boxes even if Tailwind CDN fails) */
     #customer-login-form,
     #portal-register-customer-form {
       background-color: #1e293b !important;
@@ -476,6 +355,7 @@
       flex-direction: column !important;
       gap: 12px !important;
       margin-top: 12px !important;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.45) !important;
     }
 
     #customer-login-view label {
@@ -498,6 +378,10 @@
       font-size: 14px !important;
       -webkit-appearance: none !important;
       appearance: none !important;
+    }
+
+    #customer-login-view input::placeholder {
+      color: #64748b !important;
     }
 
     #customer-login-view button[type="submit"] {
@@ -535,11 +419,28 @@
       cursor: pointer !important;
     }
 
+    #cust-login-tv-autolaunch-toggle {
+      background-color: #0f172a !important;
+      color: #cbd5e1 !important;
+      border: 1px solid #475569 !important;
+      border-radius: 8px !important;
+      padding: 5px 12px !important;
+      font-weight: 800 !important;
+      font-size: 12px !important;
+    }
+
     #customer-login-view button:focus,
     #customer-login-view input:focus,
     #customer-login-view select:focus {
       outline: 3px solid #facc15 !important;
       outline-offset: 2px !important;
+    }
+
+    /* TV safe-area padding for main app view too */
+    body.tv-platform #customer-app-view header,
+    body.tv-platform #customer-app-view main {
+      padding-left: 48px !important;
+      padding-right: 48px !important;
     }
   </style>
 </head>
@@ -575,7 +476,7 @@
       <div class="w-full max-w-sm">
         <div class="flex flex-col items-center mb-8">
           <div class="store-logo-box w-14 h-14 rounded-2xl bg-yellow-400 mb-3 shadow-lg shadow-yellow-400/20 overflow-hidden flex items-center justify-center"></div>
-          <h1 class="text-3xl font-extrabold tracking-tight text-white">Playplex <span style="font-size:12px;color:#facc15;font-weight:700;">v32</span></h1>
+          <h1 class="text-3xl font-extrabold tracking-tight text-white">Playplex <span style="font-size:12px;color:#facc15;font-weight:700;">v33</span></h1>
           <p class="text-lg font-semibold text-white mt-3">Welcome back</p>
           <p class="text-sm text-slate-400 text-center mt-1">Sign in with your service number to start watching</p>
         </div>
