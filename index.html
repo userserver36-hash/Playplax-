@@ -283,12 +283,13 @@
       </div>
     </div>
 
-    <!-- Platform Access Denied Overlay -->
+    <!-- Platform Access Denied / Upgrade Prompt Overlay -->
     <div id="platform-block-overlay" class="hidden fixed inset-0 z-50 bg-slate-950/95 flex items-center justify-center p-6 text-center">
       <div class="max-w-md bg-slate-900 border border-rose-500/50 rounded-2xl p-8 shadow-2xl space-y-4">
         <div class="w-14 h-14 mx-auto rounded-2xl bg-rose-500/20 text-rose-400 flex items-center justify-center text-2xl font-bold">!</div>
-        <h2 class="text-xl font-bold text-white">Device Not Allowed for This Package</h2>
+        <h2 class="text-xl font-bold text-white">Upgrade Required for This Device</h2>
         <p id="platform-block-reason" class="text-slate-300 text-sm">Your current package does not permit access on this device platform.</p>
+        <p class="text-xs text-yellow-300 bg-yellow-400/10 border border-yellow-400/30 rounded-xl px-3 py-2">Upgrade to <strong>All Access</strong> (or a package compatible with this device) to start watching here.</p>
         <button type="button" id="platform-block-logout-btn" class="w-full bg-yellow-400 hover:bg-yellow-300 text-slate-950 font-bold py-2.5 rounded-xl text-sm cursor-pointer">
           Back to Sign In
         </button>
@@ -2204,6 +2205,21 @@
         if (!saved || !saved.serviceNumber) return;
         const found = profilesCache.find(p => p.serviceNumber.toUpperCase() === String(saved.serviceNumber).toUpperCase());
         if (found && (!found.password || found.password === saved.password)) {
+          if (found.status === "Suspended") {
+            const errEl = document.getElementById("cust-login-error");
+            if (errEl) {
+              errEl.textContent = "Account suspended: Your subscription has been suspended. Please contact support to restore access.";
+              errEl.classList.remove("hidden");
+            }
+            return;
+          }
+          const autoPkg = getPackage(found.package);
+          if (!isPlatformAllowedForPackage(autoPkg, currentPlatform)) {
+            document.getElementById("platform-block-reason").textContent =
+              `Your "${autoPkg.name}" package only allows ${autoPkg.targetPlatform.toUpperCase()}, not this ${currentPlatform.toUpperCase()} device. Please upgrade your package to continue.`;
+            document.getElementById("platform-block-overlay").classList.remove("hidden");
+            return;
+          }
           activeCustomer = found;
           document.getElementById("customer-login-view").classList.add("hidden");
           document.getElementById("customer-app-view").classList.remove("hidden");
@@ -2231,7 +2247,14 @@
           return;
         }
 
-        activeCustomer = found || {
+        // 1. Suspension Fallback (Highest Priority)
+        if (found && found.status === "Suspended") {
+          errEl.textContent = "Account suspended: Your subscription has been suspended. Please contact support to restore access.";
+          errEl.classList.remove("hidden");
+          return;
+        }
+
+        const candidateCustomer = found || {
           id: svc.toLowerCase(),
           customerId: `CID-${svc.replace(/[^A-Z0-9]/g, "").slice(-4) || "001"}`,
           name: svc,
@@ -2244,13 +2267,16 @@
           walletHistory: []
         };
 
-        const pkg = getPackage(activeCustomer.package);
+        // 2. Platform Check & 3. Mismatch Behavior (Upgrade Prompt)
+        const pkg = getPackage(candidateCustomer.package);
         if (!isPlatformAllowedForPackage(pkg, currentPlatform)) {
           document.getElementById("platform-block-reason").textContent =
-            `Your "${pkg.name}" package (${pkg.targetPlatform.toUpperCase()}) cannot access this ${currentPlatform.toUpperCase()} device.`;
+            `Your "${pkg.name}" package only allows ${pkg.targetPlatform.toUpperCase()}, not this ${currentPlatform.toUpperCase()} device. Please upgrade your package to continue.`;
           document.getElementById("platform-block-overlay").classList.remove("hidden");
           return;
         }
+
+        activeCustomer = candidateCustomer;
 
         if (isPackageExpired(activeCustomer) && Number(activeCustomer.walletBalance || 0) >= getEffectivePrice(pkg)) {
           reactivatePackageFromWallet(activeCustomer);
